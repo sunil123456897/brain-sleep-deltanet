@@ -1,0 +1,219 @@
+{
+  "arena": "vargap",
+  "model": "s2_hope_dg_sleep",
+  "name": "s2_hope_dg_sleep",
+  "uses_full_context": false,
+  "supports_sleep_scaling": true,
+  "device": "cuda",
+  "timestamp": "2026-12-25T20:52:14.958794+00:00",
+  "params": 570229,
+  "steps": 1158,
+  "train_elapsed_sec": 120.03,
+  "final_train_loss": 0.0028340230375761164,
+  "last_train_loss": 0.003570860717445612,
+  "train_peak_vram_mb": 3151.52,
+  "peak_vram_mb": 3151.52,
+  "wake_ms": 2.8793,
+  "sleep_ms": 3.0361,
+  "day_ms": 5.9153,
+  "mem_bytes_d4": 614528,
+  "mem_bytes_d12": 614528,
+  "mem_bytes_d24": null,
+  "mem_kb_d4": 600.125,
+  "mem_kb_d12": 600.125,
+  "mem_kb_d24": null,
+  "Ret": 1.0,
+  "Upd": 0.9993333333333333,
+  "stale_rate": 0.0025,
+  "XHop": 1.0,
+  "XHop_Upd": 0.992,
+  "OOD_3Hop": 0.9955555555555555,
+  "overall": 0.999,
+  "splits": {
+    "vargap_val_id": {
+      "overall": 0.999,
+      "loss": 0.003707400208711624,
+      "stale_rate": 0.0025,
+      "stale_rate_upd": 0.0006666666666666666,
+      "stale_rate_xhop_upd": 0.008,
+      "Ret": 1.0,
+      "Upd": 0.9993333333333333,
+      "XHop": 1.0,
+      "XHop_Upd": 0.992,
+      "OOD_3Hop": null
+    },
+    "vargap_ood_horizon": {
+      "overall": 0.983,
+      "loss": 0.06995178763071697,
+      "stale_rate": 0.008333333333333333,
+      "stale_rate_upd": 0.0,
+      "stale_rate_xhop_upd": 0.03333333333333333,
+      "Ret": 0.9944444444444445,
+      "Upd": 1.0,
+      "XHop": 0.9688888888888889,
+      "XHop_Upd": 0.94,
+      "OOD_3Hop": null
+    },
+    "vargap_ood_unseen_ent": {
+      "overall": 0.9973333333333333,
+      "loss": 0.022681782493988674,
+      "stale_rate": 0.0025,
+      "stale_rate_upd": 0.0011111111111111111,
+      "stale_rate_xhop_upd": 0.006666666666666667,
+      "Ret": 1.0,
+      "Upd": 0.9988888888888889,
+      "XHop": 0.9966666666666667,
+      "XHop_Upd": 0.9866666666666667,
+      "OOD_3Hop": null
+    },
+    "vargap_ood_3hop": {
+      "overall": 0.9987179487179487,
+      "loss": 0.0069713647548968975,
+      "stale_rate": 0.0,
+      "stale_rate_upd": 0.0,
+      "stale_rate_xhop_upd": 0.0,
+      "Ret": 1.0,
+      "Upd": 1.0,
+      "XHop": 1.0,
+      "XHop_Upd": 0.9966666666666667,
+      "OOD_3Hop": 0.9955555555555555
+    }
+  },
+  "sleep_scaling": {
+    "0": {
+      "vargap_val_id": {
+        "overall": 0.978,
+        "loss": 0.08200320091247558,
+        "stale_rate": 0.0275,
+        "stale_rate_upd": 0.013333333333333334,
+        "stale_rate_xhop_upd": 0.07,
+        "Ret": 0.996,
+        "Upd": 0.986,
+        "XHop": 0.976,
+        "XHop_Upd": 0.906,
+        "OOD_3Hop": null
+      },
+      "vargap_ood_horizon": {
+        "overall": 0.7506666666666667,
+        "loss": 1.0775021667480469,
+        "stale_rate": 0.05583333333333333,
+        "stale_rate_upd": 0.02666666666666667,
+        "stale_rate_xhop_upd": 0.14333333333333334,
+        "Ret": 0.8066666666666666,
+        "Upd": 0.9522222222222222,
+        "XHop": 0.5788888888888889,
+        "XHop_Upd": 0.49333333333333335,
+        "OOD_3Hop": null
+      },
+      "day_ms": 3.779866664748018
+    },
+    "1": {
+      "vargap_val_id": {
+        "overall": 0.9982,
+        "loss": 0.005288517600297928,
+        "stale_rate": 0.0035,
+        "stale_rate_upd": 0.0013333333333333333,
+        "stale_rate_xhop_upd": 0.01,
+        "Ret": 1.0,
+        "Upd": 0.9986666666666667,
+        "XHop": 0.9986666666666667,
+        "XHop_Upd": 0.99,
+        "OOD_3Hop": null
+      },
+      "vargap_ood_horizon": {
+        "overall": 0.9743333333333334,
+        "loss": 0.1155011412302653,
+        "stale_rate": 0.013333333333333334,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.05333333333333334,
+        "Ret": 0.9888888888888889,
+        "Upd": 1.0,
+        "XHop": 0.9555555555555556,
+        "XHop_Upd": 0.91,
+        "OOD_3Hop": null
+      },
+      "day_ms": 4.4497166624447955
+    },
+    "2": {
+      "vargap_val_id": {
+        "overall": 0.999,
+        "loss": 0.003707400208711624,
+        "stale_rate": 0.0025,
+        "stale_rate_upd": 0.0006666666666666666,
+        "stale_rate_xhop_upd": 0.008,
+        "Ret": 1.0,
+        "Upd": 0.9993333333333333,
+        "XHop": 1.0,
+        "XHop_Upd": 0.992,
+        "OOD_3Hop": null
+      },
+      "vargap_ood_horizon": {
+        "overall": 0.983,
+        "loss": 0.06995178763071697,
+        "stale_rate": 0.008333333333333333,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.03333333333333333,
+        "Ret": 0.9944444444444445,
+        "Upd": 1.0,
+        "XHop": 0.9688888888888889,
+        "XHop_Upd": 0.94,
+        "OOD_3Hop": null
+      },
+      "day_ms": 5.933491668353478
+    },
+    "4": {
+      "vargap_val_id": {
+        "overall": 0.9992,
+        "loss": 0.005171308186650276,
+        "stale_rate": 0.002,
+        "stale_rate_upd": 0.0006666666666666666,
+        "stale_rate_xhop_upd": 0.006,
+        "Ret": 1.0,
+        "Upd": 0.9993333333333333,
+        "XHop": 1.0,
+        "XHop_Upd": 0.994,
+        "OOD_3Hop": null
+      },
+      "vargap_ood_horizon": {
+        "overall": 0.987,
+        "loss": 0.05449558037519455,
+        "stale_rate": 0.005,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.02,
+        "Ret": 0.9955555555555555,
+        "Upd": 1.0,
+        "XHop": 0.9744444444444444,
+        "XHop_Upd": 0.96,
+        "OOD_3Hop": null
+      },
+      "day_ms": 9.729275004550194
+    },
+    "8": {
+      "vargap_val_id": {
+        "overall": 0.999,
+        "loss": 0.007066358566284179,
+        "stale_rate": 0.0025,
+        "stale_rate_upd": 0.0013333333333333333,
+        "stale_rate_xhop_upd": 0.006,
+        "Ret": 1.0,
+        "Upd": 0.9986666666666667,
+        "XHop": 1.0,
+        "XHop_Upd": 0.994,
+        "OOD_3Hop": null
+      },
+      "vargap_ood_horizon": {
+        "overall": 0.987,
+        "loss": 0.05107842501004537,
+        "stale_rate": 0.004166666666666667,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.016666666666666666,
+        "Ret": 0.9966666666666667,
+        "Upd": 1.0,
+        "XHop": 0.9733333333333334,
+        "XHop_Upd": 0.96,
+        "OOD_3Hop": null
+      },
+      "day_ms": 14.74965833282719
+    }
+  }
+}

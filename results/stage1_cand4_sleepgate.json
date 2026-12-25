@@ -1,0 +1,216 @@
+{
+  "model": "cand4_sleepgate",
+  "name": "cand4_sleepgate",
+  "uses_full_context": false,
+  "supports_sleep_scaling": true,
+  "device": "cuda",
+  "timestamp": "2026-12-25T20:03:13.315250+00:00",
+  "params": 1873465,
+  "steps": 982,
+  "train_elapsed_sec": 120.072,
+  "final_train_loss": 4.170896422863007,
+  "last_train_loss": 4.288482666015625,
+  "train_peak_vram_mb": 997.57,
+  "peak_vram_mb": 997.57,
+  "wake_ms": 3.4081,
+  "sleep_ms": 2.9009,
+  "day_ms": 6.3089,
+  "mem_bytes_d4": 65920,
+  "mem_bytes_d12": 65920,
+  "mem_kb_d4": 64.375,
+  "mem_kb_d12": 64.375,
+  "Ret": 0.06766666666666667,
+  "Upd": 0.08833333333333333,
+  "stale_rate": 0.06425,
+  "XHop": 0.07533333333333334,
+  "XHop_Upd": 0.058,
+  "OOD_3Hop": 0.06466666666666666,
+  "overall": 0.0752,
+  "splits": {
+    "val_id": {
+      "overall": 0.0752,
+      "loss": 4.293863208007813,
+      "stale_rate": 0.06425,
+      "stale_rate_upd": 0.059333333333333335,
+      "stale_rate_xhop_upd": 0.079,
+      "Ret": 0.06766666666666667,
+      "Upd": 0.08833333333333333,
+      "XHop": 0.07533333333333334,
+      "XHop_Upd": 0.058,
+      "OOD_3Hop": null
+    },
+    "ood_horizon": {
+      "overall": 0.0626,
+      "loss": 4.447583740234375,
+      "stale_rate": 0.047,
+      "stale_rate_upd": 0.050666666666666665,
+      "stale_rate_xhop_upd": 0.036,
+      "Ret": 0.04933333333333333,
+      "Upd": 0.064,
+      "XHop": 0.07666666666666666,
+      "XHop_Upd": 0.056,
+      "OOD_3Hop": null
+    },
+    "ood_unseen_ent": {
+      "overall": 0.0004,
+      "loss": 6.210105322265625,
+      "stale_rate": 0.001,
+      "stale_rate_upd": 0.0013333333333333333,
+      "stale_rate_xhop_upd": 0.0,
+      "Ret": 0.0006666666666666666,
+      "Upd": 0.0006666666666666666,
+      "XHop": 0.0,
+      "XHop_Upd": 0.0,
+      "OOD_3Hop": null
+    },
+    "ood_3hop": {
+      "overall": 0.06061538461538461,
+      "loss": 4.4169408428485575,
+      "stale_rate": 0.045,
+      "stale_rate_upd": 0.043333333333333335,
+      "stale_rate_xhop_upd": 0.05,
+      "Ret": 0.04933333333333333,
+      "Upd": 0.07466666666666667,
+      "XHop": 0.05533333333333333,
+      "XHop_Upd": 0.056,
+      "OOD_3Hop": 0.06466666666666666
+    }
+  },
+  "sleep_scaling": {
+    "0": {
+      "val_id": {
+        "overall": 0.074,
+        "loss": 4.34216806640625,
+        "stale_rate": 0.059,
+        "stale_rate_upd": 0.05366666666666667,
+        "stale_rate_xhop_upd": 0.075,
+        "Ret": 0.058666666666666666,
+        "Upd": 0.08933333333333333,
+        "XHop": 0.077,
+        "XHop_Upd": 0.065,
+        "OOD_3Hop": null
+      },
+      "ood_horizon": {
+        "overall": 0.062,
+        "loss": 4.451160595703125,
+        "stale_rate": 0.04,
+        "stale_rate_upd": 0.037333333333333336,
+        "stale_rate_xhop_upd": 0.048,
+        "Ret": 0.043333333333333335,
+        "Upd": 0.06533333333333333,
+        "XHop": 0.078,
+        "XHop_Upd": 0.06,
+        "OOD_3Hop": null
+      },
+      "day_ms": 3.4115499972055354
+    },
+    "1": {
+      "val_id": {
+        "overall": 0.0741,
+        "loss": 4.301000512695312,
+        "stale_rate": 0.06475,
+        "stale_rate_upd": 0.06,
+        "stale_rate_xhop_upd": 0.079,
+        "Ret": 0.06666666666666667,
+        "Upd": 0.08766666666666667,
+        "XHop": 0.073,
+        "XHop_Upd": 0.059,
+        "OOD_3Hop": null
+      },
+      "ood_horizon": {
+        "overall": 0.0606,
+        "loss": 4.437826171875,
+        "stale_rate": 0.047,
+        "stale_rate_upd": 0.04933333333333333,
+        "stale_rate_xhop_upd": 0.04,
+        "Ret": 0.048,
+        "Upd": 0.06133333333333333,
+        "XHop": 0.074,
+        "XHop_Upd": 0.056,
+        "OOD_3Hop": null
+      },
+      "day_ms": 4.831016665169348
+    },
+    "2": {
+      "val_id": {
+        "overall": 0.0752,
+        "loss": 4.293863208007813,
+        "stale_rate": 0.06425,
+        "stale_rate_upd": 0.059333333333333335,
+        "stale_rate_xhop_upd": 0.079,
+        "Ret": 0.06766666666666667,
+        "Upd": 0.08833333333333333,
+        "XHop": 0.07533333333333334,
+        "XHop_Upd": 0.058,
+        "OOD_3Hop": null
+      },
+      "ood_horizon": {
+        "overall": 0.0626,
+        "loss": 4.447583740234375,
+        "stale_rate": 0.047,
+        "stale_rate_upd": 0.050666666666666665,
+        "stale_rate_xhop_upd": 0.036,
+        "Ret": 0.04933333333333333,
+        "Upd": 0.064,
+        "XHop": 0.07666666666666666,
+        "XHop_Upd": 0.056,
+        "OOD_3Hop": null
+      },
+      "day_ms": 6.417566667854165
+    },
+    "4": {
+      "val_id": {
+        "overall": 0.0744,
+        "loss": 4.291457470703125,
+        "stale_rate": 0.06375,
+        "stale_rate_upd": 0.059,
+        "stale_rate_xhop_upd": 0.078,
+        "Ret": 0.06933333333333333,
+        "Upd": 0.087,
+        "XHop": 0.07266666666666667,
+        "XHop_Upd": 0.057,
+        "OOD_3Hop": null
+      },
+      "ood_horizon": {
+        "overall": 0.0588,
+        "loss": 4.45749521484375,
+        "stale_rate": 0.0495,
+        "stale_rate_upd": 0.05333333333333334,
+        "stale_rate_xhop_upd": 0.038,
+        "Ret": 0.04666666666666667,
+        "Upd": 0.06,
+        "XHop": 0.07466666666666667,
+        "XHop_Upd": 0.044,
+        "OOD_3Hop": null
+      },
+      "day_ms": 9.250758332200348
+    },
+    "8": {
+      "val_id": {
+        "overall": 0.075,
+        "loss": 4.29209541015625,
+        "stale_rate": 0.06725,
+        "stale_rate_upd": 0.06266666666666666,
+        "stale_rate_xhop_upd": 0.081,
+        "Ret": 0.069,
+        "Upd": 0.08566666666666667,
+        "XHop": 0.07566666666666666,
+        "XHop_Upd": 0.059,
+        "OOD_3Hop": null
+      },
+      "ood_horizon": {
+        "overall": 0.058,
+        "loss": 4.46687548828125,
+        "stale_rate": 0.05,
+        "stale_rate_upd": 0.054,
+        "stale_rate_xhop_upd": 0.038,
+        "Ret": 0.04666666666666667,
+        "Upd": 0.06066666666666667,
+        "XHop": 0.07066666666666667,
+        "XHop_Upd": 0.046,
+        "OOD_3Hop": null
+      },
+      "day_ms": 14.982658331670487
+    }
+  }
+}
