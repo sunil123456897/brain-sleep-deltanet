@@ -1,6 +1,30 @@
-# Continual Brain Architecture Elimination Tournament (Stage 1 + Stage 2)
+# Continual Brain Architecture Elimination Tournament (Stages 1-3)
 
-Benchmarking continual, fast-weight, and offline-sleeping `O(1)` memory architectures under identical wall-clock budgets, frozen entity-codebook zero-shot evaluation, and zero-cheat invariants across `MultiDay-MemoryWorld`, torture splits (`D=24` super-capacity, 4-write multi-update, `D=12` 3-hop), and `MultiDay-VarGap` (variable `0..2` internal BG gaps per fact).
+Benchmarking continual, fast-weight, and offline-sleeping `O(1)` memory architectures under identical wall-clock budgets, frozen entity-codebook zero-shot evaluation, and zero-cheat invariants across `MultiDay-MemoryWorld` (Stage 1-2A), `MultiDay-VarGap` (Stage 2B), and raw natural-English `ContinualProseWorld` (Stage 3).
+
+## Headline Stage-3 Result (`ContinualProseWorld`)
+
+Full Stage-3 analysis, sub-metrics, H-Net boundary telemetry, and sleep-scaling curves live in [STAGE3_REPORT.md](file:///e:/эксперименты/Мозг/STAGE3_REPORT.md), backed verbatim by [stage3_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage3_scoreboard.json) (RTX 5060, `150s`, `batch_size=48`, `lr=3e-3`, `seed=42`, zero structural tags, zero OOV words, strict `O(1)` memory):
+
+| Stage-3 Model | Params | Steps | VRAM (MB) | `m512/1536/2560` (KB) | `val_id` | `long` | `scap` | `oodE` | `syn` | `3Hop` (`ov`) | H-Net `sep` (`val / syn`) |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `s3_ctrl0_swa` | 1.05M | 8678 | 317.8 | 0.0 / 0.0 / 0.0 | 32.4% | 12.1% | 6.7% | 2.6% | 15.2% | 25.3% (25.1%) | - |
+| `s3_ctrl1_fullctx` (`O(D)`) | 1.05M | 3601 | 1172.3 | 4.0 / 12.0 / 20.0 | 54.9% | 19.2% | 8.1% | 16.0% | 32.8% | 45.6% (46.6%) | - |
+| `s3_titans_delta` | 0.89M | 1977 | 1810.5 | 128.0 / 128.0 / 128.0 | 79.5% | 36.5% | 20.0% | 79.9% | 38.6% | 59.6% (70.3%) | - |
+| `s3_hope_dg_fixed` | 0.89M | 1350 | 3011.9 | 608.2 / 608.2 / 608.2 | 82.8% | 64.1% | 46.9% | 83.6% | 8.8% | 29.2% (68.6%) | - |
+| `s3_hope_dg_hnet` | 0.99M | 941 | 4212.2 | 608.4 / 608.4 / 608.4 | 84.4% | 67.5% | 56.0% | 84.6% | 25.4% | 51.7% (75.2%) | 3.17x / 3.21x |
+| `s3_brain_e16` | 1.03M | 488 | 1489.3 | 1136.7 / 1136.7 / 1136.7 | 83.2% | 64.2% | 47.9% | 81.2% | 36.0% | 58.9% (75.7%) | 3.00x / 5.68x |
+
+```powershell
+# Reproduce Stage-3 invariants and sequential GPU tournament
+$env:REQUIRE_ALL_S3_MODELS = "1"; pytest -q tests/test_stage3_invariants.py
+python runner_s3.py --models s3_ctrl0_swa s3_ctrl1_fullctx s3_titans_delta s3_hope_dg_fixed s3_hope_dg_hnet `
+  --budget-sec 150 --batch-size 48 --eval-batch-size 32 --lr 3e-3 --vram-cap-mb 5500 --seed 42 --out-dir results
+python runner_s3.py --models s3_brain_e16 `
+  --budget-sec 150 --batch-size 48 --eval-batch-size 32 --lr 3e-3 --vram-cap-mb 5500 --seed 42 --out-dir results
+```
+
+---
 
 ## Headline Stage-2 Breakthrough
 
@@ -171,14 +195,19 @@ See [hypotheses.md](file:///e:/эксперименты/Мозг/hypotheses.md) 
 
 - [arena.py](file:///e:/эксперименты/Мозг/arena.py) - Stage-1 `MultiDay-MemoryWorld` generator and collision/integrity verifier
 - [arena_s2.py](file:///e:/эксперименты/Мозг/arena_s2.py) - Stage-2A torture splits (`ood_supercap_24`, `ood_multi_upd`, `ood_3hop_d12`) + Stage-2B `MultiDay-VarGap`
-- [common.py](file:///e:/эксперименты/Мозг/common.py) - `BaseBrainModel`, `SharedTokenEmbedder`, `TiedEntityHead`, `LocalContextStem`, `NeuralTupleBindStem`, `BochnerFHRRBinder`, Transformer blocks, `measure_state_bytes`
+- [arena_s3.py](file:///e:/эксперименты/Мозг/arena_s3.py) - Stage-3 `ContinualProseWorld` natural-English generator & integrity verifier
+- [common.py](file:///e:/эксперименты/Мозг/common.py) - Stage-1/2/3 contracts & blocks (`BaseBrainModel`, `BaseProseBrainModel`, `ProseTokenEmbedder`, `HNetBoundaryRouter`, `ChunkBidirectionalProseBinder`, `PointerWalkQuestionReader`, `NeuralTupleBindStem`, `BochnerFHRRBinder`, `measure_state_bytes`)
 - [runner.py](file:///e:/эксперименты/Мозг/runner.py) - Stage-1 sequential runner and atomic scoreboard writer
 - [runner_s2.py](file:///e:/эксперименты/Мозг/runner_s2.py) - Stage-2A / Stage-2B sequential runner and atomic scoreboard writer
-- [models/](file:///e:/эксперименты/Мозг/models) - `__init__.py` (`MODEL_KEYS`, `S2_MODEL_KEYS`) + Stage-1 `ctrl0..2`/`cand1..7` + Stage-2 `s2_*` models
+- [runner_s3.py](file:///e:/эксперименты/Мозг/runner_s3.py) - Stage-3 sequential runner, H-Net telemetry, and atomic scoreboard writer
+- [models/](file:///e:/эксперименты/Мозг/models) - `__init__.py` (`MODEL_KEYS`, `S2_MODEL_KEYS`, `S3_MODEL_KEYS`) + Stage-1/2/3 models
 - [tests/test_invariants.py](file:///e:/эксперименты/Мозг/tests/test_invariants.py) - Stage-1 invariant suite
 - [tests/test_stage2_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage2_invariants.py) - Stage-2 torture & VarGap invariant suite
+- [tests/test_stage3_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage3_invariants.py) - Stage-3 prose, H-Net, and early-stream gradient invariant suite
 - [results/stage1_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage1_scoreboard.json) - Stage-1 canonical JSON results
 - [results/stage2_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage2_scoreboard.json) - Stage-2A canonical JSON results
 - [results/stage2b_vargap_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage2b_vargap_scoreboard.json) - Stage-2B VarGap canonical JSON results
+- [results/stage3_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage3_scoreboard.json) - Stage-3 canonical JSON results
 - [hypotheses.md](file:///e:/эксперименты/Мозг/hypotheses.md) - Stage-1 hypotheses, verdicts, and Stage-2 synthesis plan
-- [STAGE2_REPORT.md](file:///e:/эксперименты/Мозг/STAGE2_REPORT.md) - Stage-2A + Stage-2B report, sleep-scaling curves, capacity x sleep analysis, and Stage-3 next steps
+- [STAGE2_REPORT.md](file:///e:/эксперименты/Мозг/STAGE2_REPORT.md) - Stage-2A + Stage-2B report, sleep-scaling curves, capacity x sleep analysis
+- [STAGE3_REPORT.md](file:///e:/эксперименты/Мозг/STAGE3_REPORT.md) - Stage-3 prose report, H-Net telemetry, sleep-scaling curves, and Stage-4 next steps
