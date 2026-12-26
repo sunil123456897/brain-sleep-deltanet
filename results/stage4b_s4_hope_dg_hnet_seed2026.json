@@ -1,0 +1,240 @@
+{
+  "mode": "multiseed",
+  "model": "s4_hope_dg_hnet",
+  "name": "s4_hope_dg_hnet",
+  "seed": 2026,
+  "uses_full_context": false,
+  "supports_sleep_scaling": true,
+  "supports_hnet_probe": true,
+  "chunk_stride": 96,
+  "device": "cuda",
+  "timestamp": "2026-12-26T00:54:42.984707+00:00",
+  "params": 830100,
+  "steps": 1200,
+  "train_elapsed_sec": 196.774,
+  "final_train_loss": 0.0016626238852040843,
+  "last_train_loss": 0.0006927597569301724,
+  "train_peak_vram_mb": 4048.6,
+  "peak_vram_mb": 4048.6,
+  "wake_ms": 22.7105,
+  "sleep_ms": 20.2828,
+  "stream_ms": 42.9933,
+  "mem_bytes_512": 623008,
+  "mem_bytes_1536": 623008,
+  "mem_bytes_2560": 623008,
+  "mem_kb_512": 608.406,
+  "mem_kb_1536": 608.406,
+  "mem_kb_2560": 608.406,
+  "Ret": 1.0,
+  "Upd": 1.0,
+  "stale_rate": 0.000625,
+  "XHop": 0.9983333333333333,
+  "XHop_Upd": 0.9975,
+  "OOD_3Hop": 0.9986666666666667,
+  "overall": 0.99925,
+  "hopfield_gate_sigmoid": 0.3328288495540619,
+  "hopfield_beta": 14.54502010345459,
+  "hopfield_ablation": {
+    "learned": {
+      "val_id": {
+        "overall": 0.99925,
+        "loss": 0.004812181496992707,
+        "stale_rate": 0.000625,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.0025,
+        "Ret": 1.0,
+        "Upd": 1.0,
+        "XHop": 0.9983333333333333,
+        "XHop_Upd": 0.9975,
+        "OOD_3Hop": null
+      },
+      "ood_supercap_stream": {
+        "overall": 0.821,
+        "loss": 0.8514179210662842,
+        "stale_rate": 0.005,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.02,
+        "Ret": 0.7983333333333333,
+        "Upd": 0.9983333333333333,
+        "XHop": 0.65,
+        "XHop_Upd": 0.87,
+        "OOD_3Hop": null
+      },
+      "ood_3hop": {
+        "overall": 0.9987692307692307,
+        "loss": 0.006701254826325637,
+        "stale_rate": 0.002,
+        "stale_rate_upd": 0.0013333333333333333,
+        "stale_rate_xhop_upd": 0.004,
+        "Ret": 1.0,
+        "Upd": 0.9986666666666667,
+        "XHop": 0.9986666666666667,
+        "XHop_Upd": 0.996,
+        "OOD_3Hop": 0.9986666666666667
+      }
+    },
+    "off": {
+      "val_id": {
+        "overall": 0.99875,
+        "loss": 0.008393755044788122,
+        "stale_rate": 0.000625,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.0025,
+        "Ret": 1.0,
+        "Upd": 1.0,
+        "XHop": 0.9966666666666667,
+        "XHop_Upd": 0.9975,
+        "OOD_3Hop": null
+      },
+      "ood_supercap_stream": {
+        "overall": 0.71,
+        "loss": 1.3353693504333497,
+        "stale_rate": 0.01375,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.055,
+        "Ret": 0.7983333333333333,
+        "Upd": 0.9983333333333333,
+        "XHop": 0.365,
+        "XHop_Upd": 0.615,
+        "OOD_3Hop": null
+      },
+      "ood_3hop": {
+        "overall": 0.9963076923076923,
+        "loss": 0.0157257640178387,
+        "stale_rate": 0.001,
+        "stale_rate_upd": 0.0013333333333333333,
+        "stale_rate_xhop_upd": 0.0,
+        "Ret": 1.0,
+        "Upd": 0.9986666666666667,
+        "XHop": 0.9973333333333333,
+        "XHop_Upd": 1.0,
+        "OOD_3Hop": 0.988
+      }
+    },
+    "beta32": {
+      "val_id": {
+        "overall": 0.99925,
+        "loss": 0.00687517823651433,
+        "stale_rate": 0.000625,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.0025,
+        "Ret": 1.0,
+        "Upd": 1.0,
+        "XHop": 0.9983333333333333,
+        "XHop_Upd": 0.9975,
+        "OOD_3Hop": null
+      },
+      "ood_supercap_stream": {
+        "overall": 0.876,
+        "loss": 0.7043615894317627,
+        "stale_rate": 0.0025,
+        "stale_rate_upd": 0.0,
+        "stale_rate_xhop_upd": 0.01,
+        "Ret": 0.7983333333333333,
+        "Upd": 0.9983333333333333,
+        "XHop": 0.8,
+        "XHop_Upd": 0.97,
+        "OOD_3Hop": null
+      },
+      "ood_3hop": {
+        "overall": 0.9984615384615385,
+        "loss": 0.01378997168632654,
+        "stale_rate": 0.002,
+        "stale_rate_upd": 0.0013333333333333333,
+        "stale_rate_xhop_upd": 0.004,
+        "Ret": 1.0,
+        "Upd": 0.9986666666666667,
+        "XHop": 0.9986666666666667,
+        "XHop_Upd": 0.996,
+        "OOD_3Hop": 0.9973333333333333
+      }
+    }
+  },
+  "splits": {
+    "val_id": {
+      "overall": 0.99925,
+      "loss": 0.004812181496992707,
+      "stale_rate": 0.000625,
+      "stale_rate_upd": 0.0,
+      "stale_rate_xhop_upd": 0.0025,
+      "Ret": 1.0,
+      "Upd": 1.0,
+      "XHop": 0.9983333333333333,
+      "XHop_Upd": 0.9975,
+      "OOD_3Hop": null
+    },
+    "ood_long_stream": {
+      "overall": 0.9856,
+      "loss": 0.06680155300199986,
+      "stale_rate": 0.001,
+      "stale_rate_upd": 0.0,
+      "stale_rate_xhop_upd": 0.004,
+      "Ret": 0.9826666666666667,
+      "Upd": 1.0,
+      "XHop": 0.9733333333333334,
+      "XHop_Upd": 0.988,
+      "OOD_3Hop": null
+    },
+    "ood_supercap_stream": {
+      "overall": 0.821,
+      "loss": 0.8514179210662842,
+      "stale_rate": 0.005,
+      "stale_rate_upd": 0.0,
+      "stale_rate_xhop_upd": 0.02,
+      "Ret": 0.7983333333333333,
+      "Upd": 0.9983333333333333,
+      "XHop": 0.65,
+      "XHop_Upd": 0.87,
+      "OOD_3Hop": null
+    },
+    "ood_unseen_ent": {
+      "overall": 0.9996,
+      "loss": 0.0023275453507900236,
+      "stale_rate": 0.001,
+      "stale_rate_upd": 0.0013333333333333333,
+      "stale_rate_xhop_upd": 0.0,
+      "Ret": 1.0,
+      "Upd": 0.9986666666666667,
+      "XHop": 1.0,
+      "XHop_Upd": 1.0,
+      "OOD_3Hop": null
+    },
+    "ood_unseen_syntax": {
+      "overall": 0.604,
+      "loss": 2.963239453125,
+      "stale_rate": 0.211,
+      "stale_rate_upd": 0.20133333333333334,
+      "stale_rate_xhop_upd": 0.24,
+      "Ret": 0.62,
+      "Upd": 0.6346666666666667,
+      "XHop": 0.5773333333333334,
+      "XHop_Upd": 0.544,
+      "OOD_3Hop": null
+    },
+    "ood_3hop": {
+      "overall": 0.9987692307692307,
+      "loss": 0.006701254826325637,
+      "stale_rate": 0.002,
+      "stale_rate_upd": 0.0013333333333333333,
+      "stale_rate_xhop_upd": 0.004,
+      "Ret": 1.0,
+      "Upd": 0.9986666666666667,
+      "XHop": 0.9986666666666667,
+      "XHop_Upd": 0.996,
+      "OOD_3Hop": 0.9986666666666667
+    }
+  },
+  "hnet_telemetry": {
+    "val_id": {
+      "hnet_p_bound": 0.3106220707197889,
+      "hnet_p_in": 0.06980202171898411,
+      "hnet_sep_ratio": 4.450044039846324
+    },
+    "ood_unseen_syntax": {
+      "hnet_p_bound": 0.20791573355707554,
+      "hnet_p_in": 0.055313847832268434,
+      "hnet_sep_ratio": 3.758836922492739
+    }
+  },
+  "sleep_scaling": null
+}

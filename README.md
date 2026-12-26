@@ -1,6 +1,79 @@
-# Continual Brain Architecture Elimination Tournament (Stages 1-3)
+# Continual Brain Architecture Elimination Tournament (Stages 1-6)
 
-Benchmarking continual, fast-weight, and offline-sleeping `O(1)` memory architectures under identical wall-clock budgets, frozen entity-codebook zero-shot evaluation, and zero-cheat invariants across `MultiDay-MemoryWorld` (Stage 1-2A), `MultiDay-VarGap` (Stage 2B), and raw natural-English `ContinualProseWorld` (Stage 3).
+Benchmarking continual, fast-weight, and offline-sleeping `O(1)` memory architectures under identical wall-clock/step budgets, frozen codebook zero-shot evaluation, and zero-cheat invariants across `MultiDay-MemoryWorld` (Stages 1-2A), `MultiDay-VarGap` (Stage 2B), raw natural-English `ContinualProseWorld` (Stages 3-5, up to `L=5120`), and real-world autoregressive `BrainLM` on `fineweb-edu` + `lambada_openai` (Stage 6).
+
+## Headline Stage-6 Result (`BrainLM` on Real `fineweb-edu` Prose + `brain_chat.py`)
+
+Full Stage-6 analysis, sleep-scaling curves, H-Net real-prose telemetry, Counterfactual `A - B` norms, and honest `brain_chat.py --demo` limitations live in [STAGE6_REPORT.md](file:///e:/эксперименты/Мозг/STAGE6_REPORT.md), backed verbatim by [stage6_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage6_scoreboard.json) (`23,900 B`) and [s6_brain_lm_ckpt.pt](file:///e:/эксперименты/Мозг/results/s6_brain_lm_ckpt.pt) (`30,441,842 B`).
+
+**Stage-6 RTX 5060 benchmark (`BPE-4096`, `L_train=512`, `W=128` causal SWA cortex, `bsz=16`, `lr=2.5e-3`, `seed=42`):**
+
+| Model | Params | State `512 / 4096` (KB) | `val_fw512` | `ood_fw2048` (`late`) | `ood_fw4096` (`late`) | `lambada` | `id512 R/U EM` | `unseen512 R/U EM (Top5)` | `u2560 U EM (Beats)` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `s6_ctrl0_swa_lm` | 3.43M | 1.0 / 1.0 (`O(1)`) | 60.28 | 63.83 (63.28) | 69.75 (69.73) | 88.69 | 0.0% / 1.0% | 0.0% / 0.0% (22.9/16.7%) | 0.0% (45.8%) |
+| `s6_ctrl1_fullctx_lm` | 3.43M | 4.0 / 32.0 (`O(L)`) | 56.45 | 111.32 (136.79) | 143.19 (160.62) | **84.59** | 21.4% / 46.9% | 0.0% / 0.0% (53.1/47.9%) | 0.0% (45.8%) |
+| `s6_titans_lm` | 4.98M | 81.0 / 81.0 (`O(1)`) | 60.08 | 63.43 (62.87) | 69.00 (69.17) | 86.68 | 0.0% / 1.0% | 0.0% / 0.0% (19.8/16.7%) | 0.0% (50.0%) |
+| **`s6_brain_lm`** | 5.51M | **785.3 / 785.3 (`O(1)`)** | **54.11** | **52.60 (51.31)** | **58.96 (58.65)** | 85.76 | **69.3% / 91.7%** | **15.1% / 11.5% (72.4/96.9%)** | **16.7% (89.6%)** |
+
+Note: At `L=4096` (`8x` train length), `s6_brain_lm` beats `fullctx` by **`2.43x`** on PPL and `SWA`/`Titans` by **`-10.0..-10.8` PPL** under strict `O(1)` `785.29 KB` state. Sleep `N=0 -> N=1` cuts `ood_fineweb_4096` PPL from `66.86 -> 58.00` (`-8.86 PPL`), and `N=0 -> N=4` lifts `needle_unseen_2560 Upd_EM` from `0.0% -> 18.8%` (`0.0%` stale). Known gaps: unseen-name greedy EM trails ID EM (`15.1% / 11.5%` vs `69.3% / 91.7%`), H-Net inverts on real punctuation (`0.52-0.53x`), and `N=8` over-sleeps long prose PPL (`58.00 -> 69.11`).
+
+```powershell
+# All 6 invariant suites (Stages 1..6), Stage-6 GPU benchmark, and interactive CLI demo
+$env:REQUIRE_ALL_MODELS = "1"; $env:REQUIRE_ALL_S2_MODELS = "1"; $env:REQUIRE_ALL_S3_MODELS = "1"
+$env:REQUIRE_ALL_S4_MODELS = "1"; $env:REQUIRE_ALL_S5_MODELS = "1"; $env:REQUIRE_ALL_S6_MODELS = "1"
+pytest -q tests/test_invariants.py tests/test_stage2_invariants.py tests/test_stage3_invariants.py tests/test_stage4_invariants.py tests/test_stage5_invariants.py tests/test_stage6_invariants.py
+python -X utf8 runner_s6.py --models s6_ctrl0_swa_lm s6_ctrl1_fullctx_lm s6_titans_lm s6_brain_lm --max-steps 1800 --budget-sec 420 --batch-size 16 --lr 2.5e-3 --seed 42 --vram-cap-mb 5500 --out-dir results
+python -X utf8 brain_chat.py --demo --ckpt results/s6_brain_lm_ckpt.pt
+```
+
+---
+
+## Headline Stage-5 Result (Syntax-Invariant `95.25%` + Extreme Horizon `L=5120`)
+
+Full Stage-5 analysis, `SyntaxInvariantProseBinder` + decoupled `HopfieldLateralScanReaderV2` fixes, Galen `STC` negative ablation, sleep scaling curves, and per-template `tpl0..tpl3` diagnostics live in [STAGE5_REPORT.md](file:///e:/эксперименты/Мозг/STAGE5_REPORT.md), backed verbatim by [stage5_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage5_scoreboard.json) (`76,763 B`) and [stage5b_multiseed_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage5b_multiseed_scoreboard.json) (`117,217 B`).
+
+**Stage-5B step-matched 3-seed showdown (`1,200` steps x seeds `42, 137, 2026`, `mean ± std_sample (ddof=1)`, strict `O(1)` memory `L=512..5120`):**
+
+| Finalist | State (KB) | VRAM (MB) | `val_id` | `long` (`1536`) | `scap` (`2560`) | `x5120` (`500` facts) | `x5120` (`beta32`) | `oodE` | `syn` | `OOD_3Hop` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `s5_hope_dg_hnet` (`0.76M`) | **608.4** | 4219.3 | 99.99%±0.01 | 99.05%±0.31 | 84.18%±2.28 | 65.80%±3.87 | 68.53%±2.66 | **99.99%±0.02** | 82.75%±22.44 | **100.00%±0.00** |
+| **`s5_brain_e16` (`0.80M`)** | 1136.7 | **3021.1** | **99.99%±0.01** | **99.25%±0.28** | **89.00%±1.54** | **71.90%±4.92** | **75.47%±4.88** | 99.95%±0.02 | **95.25%±2.28** | **100.00%±0.00** |
+
+Note: `s5_brain_e16` jumps `ood_unseen_syntax` from `47.37%` -> **`95.25%`** (`+47.88 pp` zero-shot!), scales `L=5120` from `39.0%` (`N=0`) -> **`74.9%`** (`N=8`, Stage-5A), and keeps H-Net separation at `4.99x / 4.64x`. Galen `STC` (`s5_hope_dg_hnet_stc`) verified `m_hip` unloading (`d_hip=0.555/0.937`) yet degraded `scap -4.35 pp / x5120 -7.50 pp / syn -29.24 pp` and was rejected.
+
+```powershell
+# Reproduce Stage-5 invariants (all 5 suites), Stage-5A, and Stage-5B
+$env:REQUIRE_ALL_S5_MODELS = "1"
+pytest -q tests/test_invariants.py tests/test_stage2_invariants.py tests/test_stage3_invariants.py tests/test_stage4_invariants.py tests/test_stage5_invariants.py
+python -X utf8 runner_s5.py --mode wallclock --budget-sec 210 --batch-size 48 --lr 3e-3 --seeds 42 --models s5_hope_dg_fixed s5_hope_dg_hnet s5_hope_dg_hnet_stc s5_brain_e16
+python -X utf8 runner_s5.py --mode multiseed --max-steps 1200 --budget-sec 900 --batch-size 48 --lr 3e-3 --seeds 42 137 2026 --models s5_hope_dg_hnet s5_brain_e16
+```
+
+---
+
+## Headline Stage-4 Result (Multi-Hop Prose Solved + 3-Seed Finalist Showdown)
+
+Full Stage-4 analysis, Stage-4A v1->v2 ablation, Hopfield cleanup tables, sleep curves, and H-Net telemetry live in [STAGE4_REPORT.md](file:///e:/эксперименты/Мозг/STAGE4_REPORT.md), backed verbatim by [stage4_v1_pointer_ablation.json](file:///e:/эксперименты/Мозг/results/stage4_v1_pointer_ablation.json), [stage4_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage4_scoreboard.json), and [stage4b_multiseed_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage4b_multiseed_scoreboard.json).
+
+**Stage-4B step-matched 3-seed showdown (`1,200` steps x seeds `42, 137, 2026`, `mean ± std_sample (ddof=1)`, strict `O(1)` memory, zero tags, zero OOV words):**
+
+| Finalist | State (KB) | Time (s) | VRAM (MB) | `val_id` | `XHop_Upd` | `long` (`1536`) | `scap` (`2560`) | `scap` (`beta32`) | `oodE` | `syn` | `OOD_3Hop` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `s4_hope_dg_hnet` (`0.83M`) | **608.4** | **199.0** | 4050.0 | **99.93%±0.01** | 99.75%±0.25 | 98.41%±0.16 | 83.60%±1.58 | 87.98%±0.58 | **99.93%±0.08** | **51.61%±7.63** | 99.82%±0.08 |
+| `s4_brain_e16` (`0.87M`) | 1136.7 | 333.8 | **2850.9** | 99.92%±0.09 | **99.92%±0.14** | **98.48%±0.17** | **84.75%±1.01** | **88.60%±1.47** | 99.67%±0.06 | 47.37%±1.30 | **99.96%±0.08** |
+
+Note: `s4_brain_e16`'s `+1.15 pp` `supercap` edge lies inside `n=3` sample variance; `s4_hope_dg_hnet` delivers virtually identical quality at `1.87x` smaller state (`608.4 KB`) and `1.68x` faster training (`199.0s`). Zero-retrain Hopfield cleanup (`off -> beta32`) boosts `supercap` by `+14.98 pp` / `+16.32 pp`. Only open frontier: `ood_unseen_syntax` (`47.4%-51.6%`).
+
+```powershell
+# Reproduce Stage-4 invariants, Stage-4A wall-clock, and Stage-4B 3-seed finalist showdown
+$env:REQUIRE_ALL_S4_MODELS = "1"; pytest -q tests/test_stage4_invariants.py
+python runner_s4.py --mode wallclock --models s4_titans_delta s4_hope_dg_fixed s4_hope_dg_hnet s4_brain_e16 `
+  --budget-sec 210 --batch-size 48 --eval-batch-size 32 --lr 3e-3 --vram-cap-mb 5500 --seed 42 --out-dir results
+python runner_s4.py --mode multiseed --models s4_hope_dg_hnet s4_brain_e16 `
+  --max-steps 1200 --budget-sec 600 --seeds 42 137 2026 --batch-size 48 --eval-batch-size 32 --lr 3e-3 --vram-cap-mb 5500 --out-dir results
+```
+
+---
 
 ## Headline Stage-3 Result (`ContinualProseWorld`)
 
@@ -196,18 +269,36 @@ See [hypotheses.md](file:///e:/эксперименты/Мозг/hypotheses.md) 
 - [arena.py](file:///e:/эксперименты/Мозг/arena.py) - Stage-1 `MultiDay-MemoryWorld` generator and collision/integrity verifier
 - [arena_s2.py](file:///e:/эксперименты/Мозг/arena_s2.py) - Stage-2A torture splits (`ood_supercap_24`, `ood_multi_upd`, `ood_3hop_d12`) + Stage-2B `MultiDay-VarGap`
 - [arena_s3.py](file:///e:/эксперименты/Мозг/arena_s3.py) - Stage-3 `ContinualProseWorld` natural-English generator & integrity verifier
-- [common.py](file:///e:/эксперименты/Мозг/common.py) - Stage-1/2/3 contracts & blocks (`BaseBrainModel`, `BaseProseBrainModel`, `ProseTokenEmbedder`, `HNetBoundaryRouter`, `ChunkBidirectionalProseBinder`, `PointerWalkQuestionReader`, `NeuralTupleBindStem`, `BochnerFHRRBinder`, `measure_state_bytes`)
+- [arena_s6_lm.py](file:///e:/эксперименты/Мозг/arena_s6_lm.py) - Stage-6 `fineweb-edu` + `lambada_openai` BPE-4096 continual LM arena & integrity verifier
+- [brain_chat.py](file:///e:/эксперименты/Мозг/brain_chat.py) - Stage-6 interactive CLI & `--demo` zero-backprop continual memory showcase
+- [common.py](file:///e:/эксперименты/Мозг/common.py) - Stage-1..6 contracts & blocks (`BaseBrainModel`, `BaseProseBrainModel`, `BaseLMBrainModel`, `CausalSWABlock`, `MultiScaleEntorhinalEncoder`, `DirectionalEntityALiBiBlock`, `SyntaxInvariantProseBinder`, `HopfieldLateralScanReaderV2`, `HNetBoundaryRouter`, `BochnerFHRRBinder`, `measure_state_bytes`)
 - [runner.py](file:///e:/эксперименты/Мозг/runner.py) - Stage-1 sequential runner and atomic scoreboard writer
 - [runner_s2.py](file:///e:/эксперименты/Мозг/runner_s2.py) - Stage-2A / Stage-2B sequential runner and atomic scoreboard writer
 - [runner_s3.py](file:///e:/эксперименты/Мозг/runner_s3.py) - Stage-3 sequential runner, H-Net telemetry, and atomic scoreboard writer
-- [models/](file:///e:/эксперименты/Мозг/models) - `__init__.py` (`MODEL_KEYS`, `S2_MODEL_KEYS`, `S3_MODEL_KEYS`) + Stage-1/2/3 models
+- [runner_s4.py](file:///e:/эксперименты/Мозг/runner_s4.py) - Stage-4A wall-clock & Stage-4B step-matched multi-seed runner with Hopfield ablations
+- [runner_s5.py](file:///e:/эксперименты/Мозг/runner_s5.py) - Stage-5A/5B runner (`L=5120`, sleep sweep, Hopfield ablation, `tpl0..tpl3`, `total_rel`, Counterfactual `A - B`)
+- [runner_s6.py](file:///e:/эксперименты/Мозг/runner_s6.py) - Stage-6 sequential real-prose LM runner, checkpoint saver & sleep sweep
+- [models/](file:///e:/эксперименты/Мозг/models) - `__init__.py` (`MODEL_KEYS`, `S2_MODEL_KEYS`, `S3_MODEL_KEYS`, `S4_MODEL_KEYS`, `S5_MODEL_KEYS`, `S6_MODEL_KEYS`) + Stage-1..6 models
 - [tests/test_invariants.py](file:///e:/эксперименты/Мозг/tests/test_invariants.py) - Stage-1 invariant suite
 - [tests/test_stage2_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage2_invariants.py) - Stage-2 torture & VarGap invariant suite
 - [tests/test_stage3_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage3_invariants.py) - Stage-3 prose, H-Net, and early-stream gradient invariant suite
+- [tests/test_stage4_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage4_invariants.py) - Stage-4 lateral-scan locality, entity-anchor, and Hopfield cleanup invariant suite
+- [tests/test_stage5_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage5_invariants.py) - Stage-5 entity-ALiBi binder, stream-drift immunity, `L=5120` `O(1)` invariant suite
+- [tests/test_stage6_invariants.py](file:///e:/эксперименты/Мозг/tests/test_stage6_invariants.py) - Stage-6 real-prose causality, calibration, `O(1)` vs `O(L)`, standalone sleep & BF16 grad invariant suite
 - [results/stage1_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage1_scoreboard.json) - Stage-1 canonical JSON results
 - [results/stage2_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage2_scoreboard.json) - Stage-2A canonical JSON results
 - [results/stage2b_vargap_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage2b_vargap_scoreboard.json) - Stage-2B VarGap canonical JSON results
 - [results/stage3_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage3_scoreboard.json) - Stage-3 canonical JSON results
+- [results/stage4_v1_pointer_ablation.json](file:///e:/эксперименты/Мозг/results/stage4_v1_pointer_ablation.json) - Stage-4A v1 negative control archive
+- [results/stage4_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage4_scoreboard.json) - Stage-4A v2 canonical JSON results
+- [results/stage4b_multiseed_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage4b_multiseed_scoreboard.json) - Stage-4B 3-seed canonical JSON results
+- [results/stage5_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage5_scoreboard.json) - Stage-5A canonical JSON results (incl. `STC` ablation & `L=5120`)
+- [results/stage5b_multiseed_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage5b_multiseed_scoreboard.json) - Stage-5B 3-seed canonical JSON results
+- [results/stage6_scoreboard.json](file:///e:/эксперименты/Мозг/results/stage6_scoreboard.json) - Stage-6 `BrainLM` real-prose LM canonical JSON results
+- [results/s6_brain_lm_ckpt.pt](file:///e:/эксперименты/Мозг/results/s6_brain_lm_ckpt.pt) - Stage-6 trained `s6_brain_lm` checkpoint for `brain_chat.py`
 - [hypotheses.md](file:///e:/эксперименты/Мозг/hypotheses.md) - Stage-1 hypotheses, verdicts, and Stage-2 synthesis plan
 - [STAGE2_REPORT.md](file:///e:/эксперименты/Мозг/STAGE2_REPORT.md) - Stage-2A + Stage-2B report, sleep-scaling curves, capacity x sleep analysis
-- [STAGE3_REPORT.md](file:///e:/эксперименты/Мозг/STAGE3_REPORT.md) - Stage-3 prose report, H-Net telemetry, sleep-scaling curves, and Stage-4 next steps
+- [STAGE3_REPORT.md](file:///e:/эксперименты/Мозг/STAGE3_REPORT.md) - Stage-3 prose report, H-Net telemetry, sleep-scaling curves
+- [STAGE4_REPORT.md](file:///e:/эксперименты/Мозг/STAGE4_REPORT.md) - Stage-4 Hopfield multi-hop report, v1->v2 contrast, 3-seed finalist showdown
+- [STAGE5_REPORT.md](file:///e:/эксперименты/Мозг/STAGE5_REPORT.md) - Stage-5 syntax-invariant binding, decoupled Hopfield reader, Galen STC ablation & `L=5120` report
+- [STAGE6_REPORT.md](file:///e:/эксперименты/Мозг/STAGE6_REPORT.md) - Stage-6 `BrainLM` real-prose continual LM report, sleep sweep & demo diagnostics

@@ -76,6 +76,7 @@ __all__ = [
     "HNetBoundaryRouter",
     "ChunkBidirectionalProseBinder",
     "PointerWalkQuestionReader",
+    "HopfieldLateralScanReader",
     "BaseProseBrainModel",
     "measure_state_bytes",
     "count_trainable_params",
@@ -834,6 +835,162 @@ class PointerWalkQuestionReader(nn.Module):
         return u.view(bsz, n_q, self.d_model)
 
 
+class HopfieldLateralScanReader(nn.Module):
+    """Strictly 3-token-local lateral-inhibition scan reader with Hopfield cleanup."""
+
+    def __init__(
+        self,
+        vocab_words: int,
+        d_model: int = D_MODEL,
+        pad_id: int = 0,
+        use_cleanup: bool = True,
+    ) -> None:
+        super().__init__()
+        self.vocab_words = vocab_words
+        self.d_model = d_model
+        self.pad_id = pad_id
+        self.use_cleanup = bool(use_cleanup)
+
+        # Center-dominant decoupled 3-tap relation embeddings (no stream word_embed interference).
+        self.rel_emb_c = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        self.rel_emb_l = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        self.rel_emb_r = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        base_std = d_model ** -0.5
+        nn.init.normal_(self.rel_emb_c.weight, mean=0.0, std=base_std)
+        nn.init.normal_(self.rel_emb_l.weight, mean=0.0, std=0.35 * base_std)
+        nn.init.normal_(self.rel_emb_r.weight, mean=0.0, std=0.35 * base_std)
+        with torch.no_grad():
+            self.rel_emb_c.weight[pad_id].zero_()
+            self.rel_emb_l.weight[pad_id].zero_()
+            self.rel_emb_r.weight[pad_id].zero_()
+
+        # Strictly 3-token-local detector stem (applied to detached embeddings).
+        self.conv = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1)
+        nn.init.normal_(self.conv.weight, mean=0.0, std=0.02)
+        nn.init.zeros_(self.conv.bias)
+        self.norm1 = RMSNorm(d_model)
+        self.ffn = SwiGLU(d_model, mlp_ratio=2.0)
+        self.norm2 = RMSNorm(d_model)
+        self.rel_gate = nn.Linear(d_model, 1)
+        # Small non-zero weight avoids exact-zero Step-0 grads on conv/norm/ffn; -0.35 bias keeps raw_s < 0.
+        nn.init.normal_(self.rel_gate.weight, mean=0.0, std=0.01)
+        nn.init.constant_(self.rel_gate.bias, -0.35)
+
+        self.cb_subj_gain = nn.Parameter(torch.tensor(12.0, dtype=torch.float32))
+        self.slot_tau = nn.Parameter(torch.tensor(0.30, dtype=torch.float32))
+        self.active_temp = nn.Parameter(torch.tensor(8.0, dtype=torch.float32))
+        if self.use_cleanup:
+            self.hopfield_beta = nn.Parameter(torch.tensor(16.0, dtype=torch.float32))
+            self.hopfield_gate = nn.Parameter(torch.tensor(0.0, dtype=torch.float32))
+
+    def forward_local_features(self, emb_f: torch.Tensor) -> torch.Tensor:
+        x = emb_f + self.conv(emb_f.transpose(1, 2)).transpose(1, 2)
+        x = x + self.ffn(self.norm1(x))
+        return self.norm2(x)
+
+    def compute_relation_vectors(self, qt: torch.Tensor) -> torch.Tensor:
+        w = torch.where(qt >= self.vocab_words, torch.full_like(qt, self.pad_id), qt)
+        w_l = F.pad(w[:, :-1], (1, 0), value=self.pad_id)
+        w_r = F.pad(w[:, 1:], (0, 1), value=self.pad_id)
+        r_vec = (
+            self.rel_emb_c(w).float()
+            + self.rel_emb_l(w_l).float()
+            + self.rel_emb_r(w_r).float()
+        )
+        return F.normalize(r_vec, dim=-1, eps=1e-6)
+
+    def forward(
+        self,
+        query_tokens: torch.Tensor,
+        embedder: ProseTokenEmbedder,
+        mem_read_fn,
+        *,
+        max_hops: int = 3,
+        cleanup_mode: str = "learned",
+    ) -> torch.Tensor:
+        if cleanup_mode not in ("learned", "off", "beta32"):
+            raise ValueError(
+                f"Invalid cleanup_mode {cleanup_mode!r}; expected 'learned', 'off', or 'beta32'"
+            )
+
+        bsz, n_q, q_len = query_tokens.shape
+        n_flat = bsz * n_q
+        qt = query_tokens.reshape(n_flat, q_len)
+        pad_mask = qt == self.pad_id
+        emb = embedder(qt)
+
+        with torch.amp.autocast(query_tokens.device.type, enabled=False):
+            emb_f = emb.float()
+            cb = F.normalize(embedder.ent_codebook.float(), dim=-1)
+            cb_e = (F.normalize(emb_f.detach(), dim=-1, eps=1e-6) @ cb.t()).max(dim=-1).values
+            gain = F.softplus(self.cb_subj_gain.float()).clamp(4.0, 24.0)
+            ptr0 = F.softmax((gain * cb_e).masked_fill(pad_mask, -1e4), dim=-1)
+            u = torch.matmul(ptr0.unsqueeze(1), emb_f).squeeze(1)
+
+            left_of_subj = ptr0.detach().cumsum(dim=1) < 0.5
+            valid_tok = (~pad_mask) & left_of_subj
+
+            h_f = self.forward_local_features(emb_f.detach())
+            raw_s = self.rel_gate(h_f).squeeze(-1) * 2.0
+
+            # Neutral-0.0-padded 5-token cortical lateral inhibition (radius=2 WTA).
+            s_comp = raw_s.masked_fill(~valid_tok, 0.0)
+            s_pad = F.pad(s_comp, (2, 2), value=0.0)
+            s_win = torch.stack(
+                (
+                    s_pad[:, 0:q_len],
+                    s_pad[:, 1 : q_len + 1],
+                    s_pad[:, 2 : q_len + 2],
+                    s_pad[:, 3 : q_len + 3],
+                    s_pad[:, 4 : q_len + 4],
+                ),
+                dim=-1,
+            )
+            local_win = F.softmax(s_win * 2.0, dim=-1)[..., 2]
+            p_rel = torch.sigmoid(raw_s) * local_win * valid_tok.float()
+
+            r_all = self.compute_relation_vectors(qt)
+            p_rev = p_rel.flip(dims=[1])
+            c_right = (p_rev.cumsum(dim=1) - p_rev).flip(dims=[1])
+            total_rel = p_rel.sum(dim=1, keepdim=True)
+            tau = self.slot_tau.float().clamp(0.15, 0.65)
+            temp = self.active_temp.float().clamp(2.0, 16.0)
+
+            for hop_idx in range(max_hops):
+                slot_w = p_rel * torch.exp(-0.5 * ((c_right - float(hop_idx)) / tau).pow(2))
+                w_norm = slot_w / slot_w.sum(dim=1, keepdim=True).clamp_min(1e-6)
+                r_hop = F.normalize(
+                    torch.bmm(w_norm.unsqueeze(1), r_all).squeeze(1), dim=-1, eps=1e-6
+                )
+                active = (
+                    total_rel.new_ones((n_flat, 1))
+                    if hop_idx == 0
+                    else torch.sigmoid(temp * (total_rel - (float(hop_idx) + 0.5)))
+                )
+
+                if hop_idx >= 1 and self.use_cleanup and cleanup_mode != "off":
+                    sim = F.normalize(u, dim=-1, eps=1e-6) @ cb.t()
+                    if cleanup_mode == "beta32":
+                        u_read = F.softmax(sim * 32.0, dim=-1) @ cb
+                    else:
+                        max_sim = sim.max(dim=-1, keepdim=True).values
+                        beta = self.hopfield_beta.float().clamp(2.0, 48.0)
+                        v_snap = F.softmax(sim * beta, dim=-1) @ cb
+                        conf_gate = torch.sigmoid(10.0 * (max_sim - 0.40))
+                        g = torch.sigmoid(self.hopfield_gate.float()) * conf_gate
+                        u_read = (1.0 - g) * u + g * v_snap
+                else:
+                    u_read = u
+
+                v_hat = mem_read_fn(
+                    u_read.view(bsz, n_q, self.d_model),
+                    r_hop.view(bsz, n_q, self.d_model),
+                ).float().reshape(n_flat, self.d_model)
+                u = active * v_hat + (1.0 - active) * u
+
+        return u.view(bsz, n_q, self.d_model)
+
+
 class BaseProseBrainModel(nn.Module, ABC):
     """Unified streaming segment contract for Stage-3 ContinualProseWorld models."""
 
@@ -909,3 +1066,671 @@ class BaseProseBrainModel(nn.Module, ABC):
         if hnet_chunks:
             info["hnet_probs"] = torch.cat(hnet_chunks, dim=1)
         return logits, total_aux, mem_state, info
+
+
+# ---------------------------------------------------------------------------
+# Stage-5 Syntax-Invariant Prose Binder & Decoupled Lateral-Scan Reader V2
+# ---------------------------------------------------------------------------
+
+
+class DirectionalEntityALiBiBlock(nn.Module):
+    """Distance-generalizing attention block biased by token & intervening-entity ALiBi slopes."""
+
+    def __init__(
+        self,
+        d_model: int = D_MODEL,
+        n_heads: int = N_HEADS,
+        mlp_ratio: float = 2.5,
+        use_barrier: bool = True,
+    ) -> None:
+        super().__init__()
+        if d_model % n_heads != 0:
+            raise ValueError(f"d_model {d_model} not divisible by n_heads {n_heads}")
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.head_dim = d_model // n_heads
+        self.use_barrier = bool(use_barrier)
+
+        self.norm1 = RMSNorm(d_model)
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.out_proj = nn.Linear(d_model, d_model, bias=False)
+        self.norm2 = RMSNorm(d_model)
+        self.mlp = SwiGLU(d_model, mlp_ratio=mlp_ratio)
+
+        init_tok = torch.tensor([0.05, 0.15, 0.05, 0.15], dtype=torch.float32)[:n_heads]
+        self.tok_slope_l = nn.Parameter(torch.log(torch.expm1(init_tok.clone())))
+        self.tok_slope_r = nn.Parameter(torch.log(torch.expm1(init_tok.clone())))
+
+        init_ent = torch.tensor([1.2, 0.4, 1.2, 0.4], dtype=torch.float32)[:n_heads]
+        self.ent_slope_l = nn.Parameter(torch.log(torch.expm1(init_ent.clone())))
+        self.ent_slope_r = nn.Parameter(torch.log(torch.expm1(init_ent.clone())))
+
+        self.dir_bias = nn.Parameter(
+            torch.tensor([0.5, 0.2, -0.5, -0.2], dtype=torch.float32)[:n_heads]
+        )
+        if self.use_barrier:
+            self.head_bar_logit = nn.Parameter(
+                torch.tensor([-1.0, 0.5, -1.0, 0.5], dtype=torch.float32)[:n_heads]
+            )
+        else:
+            self.head_bar_logit = None
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        *,
+        tok_dist_l: torch.Tensor,
+        tok_dist_r: torch.Tensor,
+        ent_dist_l: torch.Tensor,
+        ent_dist_r: torch.Tensor,
+        valid_mask: torch.Tensor,
+        barrier: torch.Tensor | None = None,
+    ) -> torch.Tensor:
+        with torch.amp.autocast(x.device.type, enabled=False):
+            x_f = x.float()
+            bsz, seq_len, _ = x_f.shape
+            h = self.norm1(x_f)
+            qkv = self.qkv(h).view(bsz, seq_len, 3, self.n_heads, self.head_dim)
+            q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+
+            sl_l = F.softplus(self.tok_slope_l.float()).clamp(0.01, 0.35).view(1, self.n_heads, 1, 1)
+            sl_r = F.softplus(self.tok_slope_r.float()).clamp(0.01, 0.35).view(1, self.n_heads, 1, 1)
+            el_l = F.softplus(self.ent_slope_l.float()).clamp(0.05, 5.0).view(1, self.n_heads, 1, 1)
+            el_r = F.softplus(self.ent_slope_r.float()).clamp(0.05, 5.0).view(1, self.n_heads, 1, 1)
+            db = self.dir_bias.float().view(1, self.n_heads, 1, 1)
+
+            tok_l_f = tok_dist_l.float()
+            tok_r_f = tok_dist_r.float()
+            ent_l_f = ent_dist_l.float()
+            ent_r_f = ent_dist_r.float()
+
+            scores = (
+                torch.matmul(q, k.transpose(-2, -1)) * (self.head_dim ** -0.5)
+                - sl_l * tok_l_f
+                - sl_r * tok_r_f
+                - el_l * ent_l_f
+                - el_r * ent_r_f
+                + db * ((tok_l_f > 0).float() - (tok_r_f > 0).float())
+            )
+            if self.use_barrier and barrier is not None:
+                b_w = torch.sigmoid(self.head_bar_logit.float()).view(1, self.n_heads, 1, 1)
+                scores = scores - b_w * barrier.float().unsqueeze(1)
+
+            scores = scores.masked_fill(~valid_mask, -1e4)
+            attn = F.softmax(scores, dim=-1)
+            out = torch.matmul(attn, v).transpose(1, 2).contiguous().view(bsz, seq_len, self.d_model)
+            x_f = x_f + self.out_proj(out)
+            x_f = x_f + self.mlp(self.norm2(x_f))
+        return x_f
+
+
+class SyntaxInvariantProseBinder(nn.Module):
+    """Syntax-invariant prose binder using directional entity-count ALiBi and manifold gating."""
+
+    def __init__(
+        self,
+        d_model: int = D_MODEL,
+        n_heads: int = N_HEADS,
+        max_window: int = 16,
+        bar_cap: float = 2.5,
+        bar_drop: float = 0.25,
+        use_barrier: bool = True,
+    ) -> None:
+        super().__init__()
+        if max_window < 1:
+            raise ValueError(f"max_window must be >= 1, got {max_window}")
+        self.d_model = d_model
+        self.max_window = max_window
+        self.bar_cap = float(bar_cap)
+        self.bar_drop = float(bar_drop)
+        self.use_barrier = bool(use_barrier)
+
+        self.enc = nn.ModuleList(
+            [
+                DirectionalEntityALiBiBlock(d_model, n_heads, mlp_ratio=2.5, use_barrier=self.use_barrier)
+                for _ in range(2)
+            ]
+        )
+        self.norm = RMSNorm(d_model)
+        self.q_uv = nn.Linear(d_model, 2 * d_model, bias=False)
+        self.k_tok = nn.Linear(d_model, d_model, bias=False)
+        self.uv_dir_head = nn.Linear(d_model, 2)
+        nn.init.normal_(self.uv_dir_head.weight, mean=0.0, std=0.02)
+        with torch.no_grad():
+            self.uv_dir_head.bias.copy_(torch.tensor([0.2, -0.2], dtype=torch.float32))
+
+        init_uv_tok = torch.tensor([0.05, 0.05], dtype=torch.float32)
+        self.uv_tok_l = nn.Parameter(torch.log(torch.expm1(init_uv_tok.clone())))
+        self.uv_tok_r = nn.Parameter(torch.log(torch.expm1(init_uv_tok.clone())))
+
+        init_uv_ent = torch.tensor([1.5, 1.5], dtype=torch.float32)
+        self.uv_ent_l = nn.Parameter(torch.log(torch.expm1(init_uv_ent.clone())))
+        self.uv_ent_r = nn.Parameter(torch.log(torch.expm1(init_uv_ent.clone())))
+
+        if self.use_barrier:
+            self.uv_bar_logit = nn.Parameter(torch.tensor([-0.5, -0.5], dtype=torch.float32))
+        else:
+            self.uv_bar_logit = None
+
+        self.rel_head = nn.Linear(d_model, d_model, bias=False)
+        self.sal_net = nn.Sequential(
+            RMSNorm(d_model),
+            nn.Linear(d_model, d_model),
+            nn.SiLU(),
+            nn.Linear(d_model, 1),
+        )
+
+    def forward(
+        self,
+        emb: torch.Tensor,
+        ent_codebook: torch.Tensor,
+        *,
+        pad_mask: torch.Tensor | None = None,
+        barrier: torch.Tensor | None = None,
+    ) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        bsz, seq_len, _ = emb.shape
+        with torch.amp.autocast(emb.device.type, enabled=False):
+            emb_f = emb.float()
+            cb = F.normalize(ent_codebook.float(), dim=-1)
+            cb_e = (F.normalize(emb_f.detach(), dim=-1, eps=1e-6) @ cb.t()).max(dim=-1).values
+            is_ent = torch.sigmoid(12.0 * (cb_e - 0.65))
+            if pad_mask is not None:
+                is_ent = is_ent.masked_fill(pad_mask, 0.0)
+
+            pos = torch.arange(seq_len, device=emb.device, dtype=torch.float32)
+            rel = pos.unsqueeze(1) - pos.unsqueeze(0)  # i - j
+            tok_l = rel.clamp_min(0.0)[None, None]
+            tok_r = (-rel).clamp_min(0.0)[None, None]
+
+            e_cum = is_ent.cumsum(dim=1)
+            ent_l = (
+                (e_cum.unsqueeze(2) - is_ent.unsqueeze(2) - e_cum.unsqueeze(1)).clamp_min(0.0)
+                * (rel > 0).float().unsqueeze(0)
+            ).unsqueeze(1)
+            ent_r = (
+                (e_cum.unsqueeze(1) - is_ent.unsqueeze(1) - e_cum.unsqueeze(2)).clamp_min(0.0)
+                * (rel < 0).float().unsqueeze(0)
+            ).unsqueeze(1)
+
+            valid = (rel.abs() <= self.max_window)[None, None]
+            if pad_mask is not None:
+                valid = valid & (~pad_mask[:, None, None, :])
+
+            bar_eff: torch.Tensor | None = None
+            if self.use_barrier and barrier is not None:
+                bar_eff = self.bar_cap * torch.tanh(barrier.float() / self.bar_cap)
+                if self.training and self.bar_drop > 0.0:
+                    keep = (torch.rand((bsz, 1, 1), device=emb.device) >= self.bar_drop).float()
+                    bar_eff = bar_eff * keep
+
+            h_f = emb_f
+            for blk in self.enc:
+                h_f = blk(
+                    h_f,
+                    tok_dist_l=tok_l,
+                    tok_dist_r=tok_r,
+                    ent_dist_l=ent_l,
+                    ent_dist_r=ent_r,
+                    valid_mask=valid,
+                    barrier=bar_eff,
+                )
+            h_f = self.norm(h_f)
+
+            q = self.q_uv(h_f).view(bsz, seq_len, 2, self.d_model).permute(0, 2, 1, 3)
+            k = self.k_tok(h_f)
+            raw_dot = torch.einsum("brwd,bmd->brwm", q, k) * (self.d_model ** -0.5)
+
+            uv_tl = F.softplus(self.uv_tok_l.float()).clamp(0.01, 0.25).view(1, 2, 1, 1)
+            uv_tr = F.softplus(self.uv_tok_r.float()).clamp(0.01, 0.25).view(1, 2, 1, 1)
+            uv_el = F.softplus(self.uv_ent_l.float()).clamp(0.05, 5.0).view(1, 2, 1, 1)
+            uv_er = F.softplus(self.uv_ent_r.float()).clamp(0.05, 5.0).view(1, 2, 1, 1)
+            dir_term = 3.0 * torch.tanh(self.uv_dir_head(h_f)).permute(0, 2, 1).unsqueeze(-1)
+
+            scores = (
+                4.0 * torch.tanh(raw_dot / 4.0)
+                - uv_tl * tok_l
+                - uv_tr * tok_r
+                - uv_el * ent_l
+                - uv_er * ent_r
+                + dir_term * ((tok_l > 0).float() - (tok_r > 0).float())
+                - 25.0 * F.relu(0.75 - cb_e)[:, None, None, :]
+            )
+            if bar_eff is not None:
+                uv_bw = torch.sigmoid(self.uv_bar_logit.float()).view(1, 2, 1, 1)
+                scores = scores - uv_bw * bar_eff.unsqueeze(1)
+
+            scores = scores.masked_fill(~valid, -1e4)
+            attn = F.softmax(scores, dim=-1)
+            uv = torch.matmul(attn, emb_f.unsqueeze(1))
+            u, v = uv.unbind(dim=1)
+            r = F.normalize(self.rel_head(h_f), dim=-1, eps=1e-6)
+            sal = torch.sigmoid(self.sal_net(h_f).squeeze(-1))
+            if pad_mask is not None:
+                sal = sal.masked_fill(pad_mask, 0.0)
+
+        return u, r, v, sal, h_f
+
+
+class HopfieldLateralScanReaderV2(nn.Module):
+    """Decoupled 3-token-local lateral-scan reader (immune to stream word_embed drift)."""
+
+    def __init__(
+        self,
+        vocab_words: int,
+        d_model: int = D_MODEL,
+        pad_id: int = 0,
+        use_cleanup: bool = True,
+    ) -> None:
+        super().__init__()
+        self.vocab_words = vocab_words
+        self.d_model = d_model
+        self.pad_id = pad_id
+        self.use_cleanup = bool(use_cleanup)
+
+        # Decoupled detector embeddings insulate query relation detection from stream word_embed drift.
+        self.det_emb = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        nn.init.normal_(self.det_emb.weight, mean=0.0, std=0.05)
+        with torch.no_grad():
+            self.det_emb.weight[pad_id].zero_()
+
+        self.rel_emb_c = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        self.rel_emb_l = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        self.rel_emb_r = nn.Embedding(vocab_words, d_model, padding_idx=pad_id)
+        base_std = d_model ** -0.5
+        nn.init.normal_(self.rel_emb_c.weight, mean=0.0, std=base_std)
+        nn.init.normal_(self.rel_emb_l.weight, mean=0.0, std=0.35 * base_std)
+        nn.init.normal_(self.rel_emb_r.weight, mean=0.0, std=0.35 * base_std)
+        with torch.no_grad():
+            self.rel_emb_c.weight[pad_id].zero_()
+            self.rel_emb_l.weight[pad_id].zero_()
+            self.rel_emb_r.weight[pad_id].zero_()
+
+        self.conv = nn.Conv1d(d_model, d_model, kernel_size=3, padding=1)
+        nn.init.normal_(self.conv.weight, mean=0.0, std=0.02)
+        nn.init.zeros_(self.conv.bias)
+        self.norm1 = RMSNorm(d_model)
+        self.ffn = SwiGLU(d_model, mlp_ratio=2.0)
+        self.norm2 = RMSNorm(d_model)
+        self.rel_gate = nn.Linear(d_model, 1)
+        nn.init.normal_(self.rel_gate.weight, mean=0.0, std=0.01)
+        nn.init.constant_(self.rel_gate.bias, -1.5)
+
+        self.cb_subj_gain = nn.Parameter(torch.tensor(12.0, dtype=torch.float32))
+        self.slot_tau = nn.Parameter(torch.tensor(0.30, dtype=torch.float32))
+        self.active_temp = nn.Parameter(torch.tensor(8.0, dtype=torch.float32))
+        if self.use_cleanup:
+            self.hopfield_beta = nn.Parameter(torch.tensor(24.0, dtype=torch.float32))
+            self.hopfield_gate = nn.Parameter(torch.tensor(1.5, dtype=torch.float32))
+
+    def det_embed(self, qt: torch.Tensor, embedder: ProseTokenEmbedder) -> torch.Tensor:
+        is_ent = qt >= self.vocab_words
+        w_ids = qt.clamp(0, self.vocab_words - 1)
+        e_ids = (qt - self.vocab_words).clamp(0, V_ENT - 1)
+        w_emb = self.det_emb(w_ids).float()
+        e_emb = F.embedding(e_ids, embedder.ent_codebook.float())
+        return torch.where(is_ent.unsqueeze(-1), e_emb, w_emb)
+
+    def forward_local_features(self, emb_f: torch.Tensor) -> torch.Tensor:
+        x = emb_f + self.conv(emb_f.transpose(1, 2)).transpose(1, 2)
+        x = x + self.ffn(self.norm1(x))
+        return self.norm2(x)
+
+    def compute_relation_vectors(self, qt: torch.Tensor) -> torch.Tensor:
+        w = torch.where(qt >= self.vocab_words, torch.full_like(qt, self.pad_id), qt)
+        w_l = F.pad(w[:, :-1], (1, 0), value=self.pad_id)
+        w_r = F.pad(w[:, 1:], (0, 1), value=self.pad_id)
+        r_vec = (
+            self.rel_emb_c(w).float()
+            + self.rel_emb_l(w_l).float()
+            + self.rel_emb_r(w_r).float()
+        )
+        return F.normalize(r_vec, dim=-1, eps=1e-6)
+
+    def forward(
+        self,
+        query_tokens: torch.Tensor,
+        embedder: ProseTokenEmbedder,
+        mem_read_fn,
+        *,
+        max_hops: int = 3,
+        cleanup_mode: str = "learned",
+        return_stats: bool = False,
+    ) -> torch.Tensor | Tuple[torch.Tensor, torch.Tensor]:
+        if cleanup_mode not in ("learned", "off", "beta32"):
+            raise ValueError(
+                f"Invalid cleanup_mode {cleanup_mode!r}; expected 'learned', 'off', or 'beta32'"
+            )
+
+        bsz, n_q, q_len = query_tokens.shape
+        n_flat = bsz * n_q
+        qt = query_tokens.reshape(n_flat, q_len)
+        pad_mask = qt == self.pad_id
+        emb = embedder(qt)
+
+        with torch.amp.autocast(query_tokens.device.type, enabled=False):
+            emb_f = emb.float()
+            cb = F.normalize(embedder.ent_codebook.float(), dim=-1)
+            cb_e = (F.normalize(emb_f.detach(), dim=-1, eps=1e-6) @ cb.t()).max(dim=-1).values
+            gain = F.softplus(self.cb_subj_gain.float()).clamp(4.0, 24.0)
+            ptr0 = F.softmax((gain * cb_e).masked_fill(pad_mask, -1e4), dim=-1)
+            u = torch.matmul(ptr0.unsqueeze(1), emb_f).squeeze(1)
+
+            left_of_subj = ptr0.detach().cumsum(dim=1) < 0.5
+            valid_tok = (~pad_mask) & left_of_subj
+
+            h_f = self.forward_local_features(self.det_embed(qt, embedder))
+            raw_s = self.rel_gate(h_f).squeeze(-1) * 2.0
+
+            s_comp = raw_s.masked_fill(~valid_tok, 0.0)
+            s_pad = F.pad(s_comp, (2, 2), value=0.0)
+            s_win = torch.stack(
+                (
+                    s_pad[:, 0:q_len],
+                    s_pad[:, 1 : q_len + 1],
+                    s_pad[:, 2 : q_len + 2],
+                    s_pad[:, 3 : q_len + 3],
+                    s_pad[:, 4 : q_len + 4],
+                ),
+                dim=-1,
+            )
+            local_win = F.softmax(s_win * 2.0, dim=-1)[..., 2]
+            p_rel = torch.sigmoid(raw_s) * local_win * valid_tok.float()
+
+            r_all = self.compute_relation_vectors(qt)
+            p_rev = p_rel.flip(dims=[1])
+            c_right = (p_rev.cumsum(dim=1) - p_rev).flip(dims=[1])
+            total_rel = p_rel.sum(dim=1, keepdim=True)
+            tau = self.slot_tau.float().clamp(0.15, 0.65)
+            temp = self.active_temp.float().clamp(2.0, 16.0)
+
+            for hop_idx in range(max_hops):
+                slot_w = p_rel * torch.exp(-0.5 * ((c_right - float(hop_idx)) / tau).pow(2))
+                w_norm = slot_w / slot_w.sum(dim=1, keepdim=True).clamp_min(1e-6)
+                r_hop = F.normalize(
+                    torch.bmm(w_norm.unsqueeze(1), r_all).squeeze(1), dim=-1, eps=1e-6
+                )
+                active = (
+                    total_rel.new_ones((n_flat, 1))
+                    if hop_idx == 0
+                    else torch.sigmoid(temp * (total_rel - (float(hop_idx) + 0.5)))
+                )
+
+                if hop_idx >= 1 and self.use_cleanup and cleanup_mode != "off":
+                    sim = F.normalize(u, dim=-1, eps=1e-6) @ cb.t()
+                    if cleanup_mode == "beta32":
+                        u_read = F.softmax(sim * 32.0, dim=-1) @ cb
+                    else:
+                        max_sim = sim.max(dim=-1, keepdim=True).values
+                        beta = self.hopfield_beta.float().clamp(2.0, 48.0)
+                        v_snap = F.softmax(sim * beta, dim=-1) @ cb
+                        conf_gate = torch.sigmoid(10.0 * (max_sim - 0.35))
+                        g = torch.sigmoid(self.hopfield_gate.float()) * conf_gate
+                        u_read = (1.0 - g) * u + g * v_snap
+                else:
+                    u_read = u
+
+                v_hat = mem_read_fn(
+                    u_read.view(bsz, n_q, self.d_model),
+                    r_hop.view(bsz, n_q, self.d_model),
+                ).float().reshape(n_flat, self.d_model)
+                u = active * v_hat + (1.0 - active) * u
+
+        out_u = u.view(bsz, n_q, self.d_model)
+        if return_stats:
+            return out_u, total_rel.view(bsz, n_q)
+        return out_u
+
+
+__all__.extend(
+    [
+        "DirectionalEntityALiBiBlock",
+        "SyntaxInvariantProseBinder",
+        "HopfieldLateralScanReaderV2",
+    ]
+)
+
+
+# ---------------------------------------------------------------------------
+# Stage-6 Continual Real-Prose BrainLM shared blocks (strictly additive)
+# ---------------------------------------------------------------------------
+
+
+class CausalSWABlock(nn.Module):
+    """Pre-LN RoPE causal sliding-window Transformer block (FP32 float-masked attention)."""
+
+    def __init__(
+        self,
+        d_model: int = 256,
+        n_heads: int = 4,
+        mlp_ratio: float = 2.5,
+        window: int | None = 128,
+    ) -> None:
+        super().__init__()
+        if d_model % n_heads != 0:
+            raise ValueError(f"d_model {d_model} not divisible by n_heads {n_heads}")
+        head_dim = d_model // n_heads
+        if head_dim % 2 != 0:
+            raise ValueError(f"head_dim {head_dim} must be even for RoPE")
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.head_dim = head_dim
+        self.window = window
+
+        self.norm1 = RMSNorm(d_model)
+        self.qkv = nn.Linear(d_model, 3 * d_model, bias=False)
+        self.out_proj = nn.Linear(d_model, d_model, bias=False)
+        self.norm2 = RMSNorm(d_model)
+        self.mlp = SwiGLU(d_model, mlp_ratio=mlp_ratio)
+
+        inv_freq = 1.0 / (10000.0 ** (torch.arange(0, head_dim, 2, dtype=torch.float32) / head_dim))
+        self.register_buffer("inv_freq", inv_freq, persistent=False)
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        pad_mask: torch.Tensor | None = None,
+        *,
+        pos_offset: int = 0,
+    ) -> torch.Tensor:
+        with torch.amp.autocast(x.device.type, enabled=False):
+            x_f = x.float()
+            bsz, seq_len, _ = x_f.shape
+            h = self.norm1(x_f)
+            qkv = self.qkv(h).view(bsz, seq_len, 3, self.n_heads, self.head_dim)
+            q, k, v = qkv.permute(2, 0, 3, 1, 4).unbind(0)
+
+            t = torch.arange(pos_offset, pos_offset + seq_len, device=x.device, dtype=torch.float32)
+            freqs = torch.outer(t, self.inv_freq.float().to(x.device))
+            emb = torch.cat((freqs, freqs), dim=-1)
+            cos = emb.cos()[None, None, :, :]
+            sin = emb.sin()[None, None, :, :]
+            q, k = apply_rotary_pos_emb(q, k, cos, sin)
+
+            idx = torch.arange(seq_len, device=x.device)
+            diff = idx.unsqueeze(1) - idx.unsqueeze(0)  # i - j
+            valid = (diff >= 0) & (diff < self.window) if self.window is not None else (diff >= 0)
+            mask = valid[None, None]
+            if pad_mask is not None:
+                mask = mask & (~pad_mask[:, None, None, :])
+            diag = torch.eye(seq_len, device=x.device, dtype=torch.bool)[None, None]
+            mask = mask | diag
+
+            scores = torch.matmul(q, k.transpose(-2, -1)) * (self.head_dim ** -0.5)
+            scores = scores.masked_fill(~mask, -1e4)
+            attn = F.softmax(scores, dim=-1)
+            out = torch.matmul(attn, v).transpose(1, 2).contiguous().view(bsz, seq_len, self.d_model)
+            x_f = x_f + self.out_proj(out)
+            x_f = x_f + self.mlp(self.norm2(x_f))
+        return x_f.to(dtype=x.dtype)
+
+
+class MultiScaleEntorhinalEncoder(nn.Module):
+    """Dual-branch causal entorhinal encoder: short local residual + episodic windowed branch."""
+
+    def __init__(
+        self,
+        d_model: int = 256,
+        n_heads: int = 4,
+        n_mem_heads: int = 4,
+        d_kh: int = 64,
+    ) -> None:
+        super().__init__()
+        if n_mem_heads < 2:
+            raise ValueError(f"n_mem_heads must be >= 2, got {n_mem_heads}")
+        self.d_model = d_model
+        self.n_mem_heads = n_mem_heads
+        self.d_kh = d_kh
+        self.n_short = n_mem_heads // 2
+        self.n_epi = n_mem_heads - self.n_short
+
+        # Short local branch (with raw residual).
+        self.conv_short = nn.Conv1d(d_model, d_model, kernel_size=3, padding=0)
+        nn.init.normal_(self.conv_short.weight, mean=0.0, std=0.05)
+        nn.init.zeros_(self.conv_short.bias)
+        self.norm_s = RMSNorm(d_model)
+        self.qk_short = nn.Linear(d_model, self.n_short * d_kh, bias=False)
+        self.qd_short = nn.Linear(d_model, self.n_short * d_kh, bias=False)
+        self.kd_short = nn.Linear(d_model, self.n_short * d_kh, bias=False)
+        nn.init.normal_(self.qd_short.weight, mean=0.0, std=0.01)
+        nn.init.normal_(self.kd_short.weight, mean=0.0, std=0.01)
+
+        # Episodic contextual branch (no raw residual).
+        self.conv_epi = nn.Conv1d(d_model, d_model, kernel_size=8, padding=0)
+        nn.init.normal_(self.conv_epi.weight, mean=0.0, std=0.04)
+        nn.init.zeros_(self.conv_epi.bias)
+        self.blk_epi = CausalSWABlock(d_model, n_heads, mlp_ratio=2.0, window=14)
+        self.norm_e = RMSNorm(d_model)
+        self.qk_epi = nn.Linear(d_model, self.n_epi * d_kh, bias=False)
+        self.qd_epi = nn.Linear(d_model, self.n_epi * d_kh, bias=False)
+        self.kd_epi = nn.Linear(d_model, self.n_epi * d_kh, bias=False)
+        nn.init.normal_(self.qd_epi.weight, mean=0.0, std=0.01)
+        nn.init.normal_(self.kd_epi.weight, mean=0.0, std=0.01)
+
+    def encode_branches(
+        self, cue_in: torch.Tensor, pad_mask: torch.Tensor | None = None
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        with torch.amp.autocast(cue_in.device.type, enabled=False):
+            x = cue_in.float()
+            xs = self.norm_s(x + self.conv_short(F.pad(x.transpose(1, 2), (2, 0))).transpose(1, 2))
+            xe = self.conv_epi(F.pad(x.transpose(1, 2), (7, 0))).transpose(1, 2)
+            xe = self.norm_e(self.blk_epi(xe, pad_mask=pad_mask))
+        return xs, xe
+
+    def to_heads(
+        self, hs: torch.Tensor, he: torch.Tensor, *, is_q: bool
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        with torch.amp.autocast(hs.device.type, enabled=False):
+            hs_f = hs.float()
+            he_f = he.float()
+            bsz, seq_len, _ = hs_f.shape
+            if is_q:
+                ks = self.qk_short(hs_f) + self.qd_short(hs_f)
+                ke = self.qk_epi(he_f) + self.qd_epi(he_f)
+            else:
+                ks = self.qk_short(hs_f) + self.kd_short(hs_f)
+                ke = self.qk_epi(he_f) + self.kd_epi(he_f)
+            kh = torch.cat(
+                (
+                    ks.view(bsz, seq_len, self.n_short, self.d_kh),
+                    ke.view(bsz, seq_len, self.n_epi, self.d_kh),
+                ),
+                dim=2,
+            )
+            kh = F.normalize(kh, dim=-1, eps=1e-6)
+            kf = F.normalize(kh.reshape(bsz, seq_len, self.n_mem_heads * self.d_kh), dim=-1, eps=1e-6)
+        return kh, kf
+
+
+class BaseLMBrainModel(nn.Module, ABC):
+    """Unified streaming autoregressive LM contract for Stage-6 BrainLM models."""
+
+    name: str = "base_lm"
+    vocab_size: int = 4096
+    pad_id: int = 0
+    uses_full_context: bool = False
+    supports_sleep_scaling: bool = False
+    supports_hnet_probe: bool = False
+    seg_len: int = 128
+
+    @abstractmethod
+    def init_memory(self, batch_size: int, device: torch.device) -> Any:
+        """Allocate initial per-stream LM memory state."""
+
+    @abstractmethod
+    def step_stream(
+        self,
+        tokens: torch.Tensor,
+        mem_state: Any,
+        *,
+        sleep_steps: int = 2,
+        commit: bool = True,
+        memory_enabled: bool = True,
+    ) -> Tuple[torch.Tensor, torch.Tensor, Any, Dict[str, Any]]:
+        """Process stream [B, L] returning (log_probs [B, L, V], aux_loss, new_mem_state, info)."""
+
+    def forward_lm(
+        self,
+        tokens: torch.Tensor,
+        *,
+        sleep_steps: int = 2,
+        memory_enabled: bool = True,
+    ) -> Tuple[torch.Tensor, torch.Tensor, Any, Dict[str, Any]]:
+        mem_state = self.init_memory(tokens.shape[0], tokens.device)
+        return self.step_stream(
+            tokens, mem_state, sleep_steps=sleep_steps, commit=True, memory_enabled=memory_enabled
+        )
+
+    def sleep_consolidate(self, mem_state: Any, *, sleep_steps: int = 2) -> Any:
+        return mem_state
+
+    def generate(
+        self,
+        prompt_ids: torch.Tensor,
+        mem_state: Any,
+        *,
+        max_new_tokens: int = 48,
+        temperature: float = 0.0,
+        top_k: int = 20,
+        eos_id: int | None = None,
+        sleep_steps: int = 0,
+        memory_enabled: bool = True,
+    ) -> Tuple[torch.Tensor, Any]:
+        with torch.no_grad():
+            cur = prompt_ids.clone()
+            gen_list: list[torch.Tensor] = []
+            for step in range(max_new_tokens):
+                lp, _, _, _ = self.step_stream(
+                    cur,
+                    mem_state,
+                    sleep_steps=(sleep_steps if step == 0 else 0),
+                    commit=False,
+                    memory_enabled=memory_enabled,
+                )
+                logits = lp[:, -1, :].float()
+                if temperature <= 0.0:
+                    next_tok = logits.argmax(dim=-1, keepdim=True)
+                else:
+                    scaled = logits / float(temperature)
+                    k = min(max(int(top_k), 1), scaled.shape[-1])
+                    thresh = torch.topk(scaled, k, dim=-1).values[:, -1:]
+                    scaled = scaled.masked_fill(scaled < thresh, float("-inf"))
+                    next_tok = torch.multinomial(F.softmax(scaled, dim=-1), num_samples=1)
+                gen_list.append(next_tok)
+                cur = torch.cat((cur, next_tok), dim=1)
+                if eos_id is not None and cur.shape[0] == 1 and int(next_tok.item()) == int(eos_id):
+                    break
+            gen_ids = (
+                torch.cat(gen_list, dim=1)
+                if gen_list
+                else prompt_ids.new_empty((prompt_ids.shape[0], 0))
+            )
+        return gen_ids, mem_state
+
+
+__all__.extend(
+    [
+        "CausalSWABlock",
+        "MultiScaleEntorhinalEncoder",
+        "BaseLMBrainModel",
+    ]
+)

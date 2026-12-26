@@ -447,6 +447,34 @@ def _generate_s3_episode_into(
             r2 = ri
             break
     if r2 < 0:
+        # Rare collision fallback (zero extra RNG draws on normal episodes): retry (m_old, m_new).
+        for _ in range(32):
+            m_old = pick_distinct({a})
+            m_new = pick_distinct({a, m_old})
+            for rc in rng.permutation(S3_N_REL):
+                ri = int(rc)
+                if (m_old, ri) not in protected_keys and (m_new, ri) not in protected_keys:
+                    r2 = ri
+                    break
+            if r2 >= 0:
+                break
+    if r2 < 0:
+        for _ in range(64):
+            a = int(pool[rng.integers(0, n_ent)])
+            try:
+                r1 = pick_free_key(a)
+            except RuntimeError:
+                continue
+            m_old = pick_distinct({a})
+            m_new = pick_distinct({a, m_old})
+            for rc in rng.permutation(S3_N_REL):
+                ri = int(rc)
+                if (m_old, ri) not in protected_keys and (m_new, ri) not in protected_keys:
+                    r2 = ri
+                    break
+            if r2 >= 0:
+                break
+    if r2 < 0:
         raise RuntimeError("No shared r2 for XHop_Upd")
     c_old = pick_distinct({a, m_old, m_new})
     c_new = pick_distinct({a, m_old, m_new, c_old})
