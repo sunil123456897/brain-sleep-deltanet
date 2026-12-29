@@ -214,7 +214,7 @@ def test_iso_param_parity_and_cuda_bf16_grads() -> None:
         assert not bad, f"{mk} non-finite grads: {bad}"
         assert not dead, f"{mk} missing/zero grads: {dead}"
 
-        if mk in ("v2_brain_sleep_deltanet", "v3_native_sleep_deltanet"):
+        if mk in ("v2_brain_sleep_deltanet", "v3_native_sleep_deltanet", "v35_residual_sleep_deltanet"):
             m.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                 h2, aux2, _, _ = m.forward_hidden(x, commit_last=False)
@@ -244,7 +244,10 @@ def test_stage7b_baseline_checkpoints_compatible() -> None:
             m.load_state_dict(ck["state_dict"])
 
 
-@pytest.mark.parametrize("mk", ("v2_gated_deltanet", "v2_brain_sleep_deltanet", "v3_native_sleep_deltanet"))
+@pytest.mark.parametrize(
+    "mk",
+    ("v2_gated_deltanet", "v2_brain_sleep_deltanet", "v3_native_sleep_deltanet", "v3_multiscale_deltanet", "v35_residual_sleep_deltanet"),
+)
 def test_tbptt_4x_chunk_streaming_parity(mk: str) -> None:
     torch.manual_seed(42)
     m = build_v2_model(
@@ -354,9 +357,70 @@ def test_v2_data_disjointness_and_multi_token() -> None:
 
 
 def test_tier_m_iso_param_parity() -> None:
-    keys = ("v2_transformer_pp", "v2_gated_deltanet", "v3_native_sleep_deltanet")
+    keys = ("v2_transformer_pp", "v2_gated_deltanet", "v3_native_sleep_deltanet", "v3_multiscale_deltanet", "v35_residual_sleep_deltanet")
     counts = {mk: count_trainable_params(build_v2_model(mk, tier="tier_m")) for mk in keys}
     ref = counts["v2_gated_deltanet"]
     for mk, cnt in counts.items():
         rel = abs(cnt - ref) / ref
         assert rel <= 0.005, f"tier_m iso-param drift for {mk}: {cnt:,} vs ref {ref:,} ({rel:.3%})"
+
+
+@pytest.mark.parametrize("seq_len", [128, 150])
+def test_wy_return_err_exact_prewrite_residual(seq_len: int) -> None:
+    """Prove chunk_gated_deltanet_wy(return_err=True) equals exact token-by-token v_t - alpha_t * k_t S_{t-1}."""
+    q, k, v, beta, log_g, s0 = _make_deltanet_inputs(seq_len=seq_len, d_k=32, seed=53)
+    o_wy, st_wy, err_wy = chunk_gated_deltanet_wy(
+        q, k, v, beta, log_g, initial_state=s0, chunk_size=64, backend="wy_pytorch", return_err=True
+    )
+    # Exact token-by-token pre-write residual reference
+    state = s0.float().clone()
+    ref_errs = []
+    for t in range(seq_len):
+        alpha = torch.exp(log_g[:, :, t]).unsqueeze(-1).unsqueeze(-1)
+        state_dec = state * alpha
+        k_t = k[:, :, t, :].float()
+        v_t = v[:, :, t, :].float()
+        pred = torch.einsum("bhk,bhkv->bhv", k_t, state_dec)
+        e_t = v_t - pred
+        ref_errs.append(e_t)
+        state = state_dec + torch.einsum("bhk,bhv->bhkv", k_t, e_t * beta[:, :, t].unsqueeze(-1))
+    err_ref = torch.stack(ref_errs, dim=2)
+    diff = (err_ref - err_wy).abs().max().item()
+    assert diff < 1e-4, f"WY exact pre-write residual diff: {diff}"
+
+    # Verify padding (beta=0) stays strictly finite and zero
+    beta_pad = beta.clone()
+    beta_pad[:, :, -5:] = 0.0
+    _, _, err_pad = chunk_gated_deltanet_wy(
+        q, k, v, beta_pad, log_g, initial_state=s0, chunk_size=64, backend="wy_pytorch", return_err=True
+    )
+    assert torch.isfinite(err_pad).all()
+    assert float(err_pad[:, :, -5:].abs().max().item()) == 0.0
+
+
+def test_v35_residual_sleep_verified_homeostasis_and_contrast() -> None:
+    from brain_v2.layers import ResidualSleepGatedDeltaNetLayer
+
+    torch.manual_seed(29)
+    m = build_v2_model(
+        "v35_residual_sleep_deltanet", tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64,
+        n_layers=4, d_ff=256, v3_buf_seg=64, v3_macro_seg=128, v3_norm_cap_head=6.0, swa_window=64,
+    )
+    m.eval()
+    x = torch.randint(4, 512, (2, 256))
+    with torch.no_grad():
+        _, _, st0, _ = m.forward_hidden(x, sleep_steps=0)
+        sleep_pairs = [(lyr, ls) for lyr, ls in zip(m.layers, st0.layers) if isinstance(lyr, ResidualSleepGatedDeltaNetLayer)]
+        assert len(sleep_pairs) >= 1
+        for lyr, ls in sleep_pairs:
+            assert float(ls.s_slow.abs().max().item()) == 0.0
+            # Surprise z-standardization must produce crisp salience contrast (std > 0.12 vs v3's flat 0.04)
+            assert (lyr._last_sal_std or 0.0) > 0.12, f"Low v35 salience std: {lyr._last_sal_std}"
+        err0 = sum(float(lyr._weighted_residual_err(ls.s_slow, ls.buf_k, ls.buf_v, ls.buf_sal).item()) for lyr, ls in sleep_pairs) / len(sleep_pairs)
+        _, info_long = m.sleep_consolidate(st0, max_sleep_steps=12, adaptive=False)
+    # Verified sleep gate guarantees monotonically non-increasing error trace & strict SHY cap
+    assert info_long["max_head_norm"] <= 6.0 + 1e-4
+    tr = info_long["err_trace"]
+    for i in range(1, len(tr)):
+        assert tr[i] <= tr[i - 1] + 1e-5, f"Verified sleep error increased: {tr}"
+    assert tr[-1] < 0.65 * err0, f"v35 sleep error drop too small: {err0:.4f} -> {tr[-1]:.4f}"

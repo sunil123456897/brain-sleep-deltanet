@@ -10,6 +10,8 @@ V2_MODEL_KEYS: Tuple[str, ...] = (
     "v2_gated_deltanet",
     "v2_brain_sleep_deltanet",
     "v3_native_sleep_deltanet",
+    "v3_multiscale_deltanet",
+    "v35_residual_sleep_deltanet",
 )
 
 
@@ -79,6 +81,8 @@ _TIER_SPECS = {
             "v2_transformer_pp": 1088,
             "v2_gated_deltanet": 1024,
             "v3_native_sleep_deltanet": 1024,
+            "v3_multiscale_deltanet": 1024,
+            "v35_residual_sleep_deltanet": 1024,
         },
     },
     "tier_m": {
@@ -93,6 +97,8 @@ _TIER_SPECS = {
             "v2_transformer_pp": 1600,
             "v2_gated_deltanet": 1472,
             "v3_native_sleep_deltanet": 1472,
+            "v3_multiscale_deltanet": 1472,
+            "v35_residual_sleep_deltanet": 1472,
         },
     },
     "tier_l": {
@@ -131,6 +137,10 @@ def _estimate_params(cfg: BrainV2Config) -> int:
             n_sleep_dn = sum(1 for i in range(l_tot) if (i + 1) % 4 != 0 and i >= l_tot // 2)
             # sal_proj(d*h+h) + slow_mix_gate(d*h+h) + slow_out_norm(d_head) + 4 scalars
             sleep = n_sleep_dn * (2 * (d * h + h) + cfg.d_head + 4)
+        elif cfg.model_key == "v35_residual_sleep_deltanet":
+            n_sleep_dn = sum(1 for i in range(l_tot) if (i + 1) % 4 != 0 and i >= l_tot // 2)
+            # sal_proj(d*h+h) + slow_mix_gate(d*h+h) + slow_out_norm(d_head) + slow_read_w(h*d_head*d_head) + 5 scalars
+            sleep = n_sleep_dn * (2 * (d * h + h) + cfg.d_head + h * cfg.d_head * cfg.d_head + 5)
         elif cfg.model_key == "v2_brain_sleep_deltanet":
             hm = cfg.n_mem_heads
             dm = hm * cfg.d_mem_head

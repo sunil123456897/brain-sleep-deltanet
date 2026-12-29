@@ -290,6 +290,22 @@ def _chunk_scan_step(
     return o_n, state
 
 
+def _chunk_scan_step_with_u(
+    w_n: torch.Tensor,
+    u_n: torch.Tensor,
+    q_n: torch.Tensor,
+    l_n: torch.Tensor,
+    eg_n: torch.Tensor,
+    k_sc_n: torch.Tensor,
+    egl_n: torch.Tensor,
+    state: torch.Tensor,
+) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    u_tilde = u_n - torch.matmul(w_n, state)
+    o_n = eg_n * torch.matmul(q_n, state) + torch.matmul(l_n, u_tilde)
+    state = egl_n * state + torch.matmul(k_sc_n.transpose(-1, -2), u_tilde)
+    return o_n, state, u_tilde
+
+
 _COMPILED_PREP_FN = None
 _COMPILED_STEP_FN = None
 
@@ -304,7 +320,8 @@ def _chunk_gated_deltanet_wy_core(
     chunk_size: int,
     use_triton_inv: bool,
     compiled_pieces: bool = False,
-) -> Tuple[torch.Tensor, torch.Tensor]:
+    return_err: bool = False,
+) -> Tuple[torch.Tensor, ...]:
     orig_dtype = q.dtype
     bsz, n_heads, seq_len, d_k = q.shape
     d_v = v.shape[-1]
@@ -346,20 +363,38 @@ def _chunk_gated_deltanet_wy_core(
         state = initial_state.float()
 
     o_chunks = []
+    u_chunks = [] if return_err else None
     for n in range(n_chunks):
-        o_n, state = step_fn(
-            w_all[:, :, n],
-            u_all[:, :, n],
-            qc[:, :, n],
-            l_intra[:, :, n],
-            exp_gamma[:, :, n].unsqueeze(-1),
-            k_scaled_all[:, :, n],
-            exp_gamma_last[:, :, n],
-            state,
-        )
+        if return_err:
+            o_n, state, u_n_tilde = _chunk_scan_step_with_u(
+                w_all[:, :, n],
+                u_all[:, :, n],
+                qc[:, :, n],
+                l_intra[:, :, n],
+                exp_gamma[:, :, n].unsqueeze(-1),
+                k_scaled_all[:, :, n],
+                exp_gamma_last[:, :, n],
+                state,
+            )
+            u_chunks.append(u_n_tilde)
+        else:
+            o_n, state = step_fn(
+                w_all[:, :, n],
+                u_all[:, :, n],
+                qc[:, :, n],
+                l_intra[:, :, n],
+                exp_gamma[:, :, n].unsqueeze(-1),
+                k_scaled_all[:, :, n],
+                exp_gamma_last[:, :, n],
+                state,
+            )
         o_chunks.append(o_n)
 
     out = torch.cat(o_chunks, dim=2)[:, :, :seq_len, :].to(orig_dtype)
+    if return_err:
+        u_cat = torch.cat(u_chunks, dim=2)[:, :, :seq_len, :]
+        err_pre = u_cat / bf[:, :, :seq_len].clamp_min(1e-3).unsqueeze(-1)
+        return out, state, err_pre
     return out, state
 
 
@@ -372,25 +407,32 @@ def chunk_gated_deltanet_wy(
     initial_state: Optional[torch.Tensor] = None,
     chunk_size: int = 64,
     backend: str = "wy_pytorch",
-) -> Tuple[torch.Tensor, torch.Tensor]:
+    return_err: bool = False,
+) -> Tuple[torch.Tensor, ...]:
     """Chunkwise parallel WY Gated DeltaNet with selectable verified backend.
 
     Backends:
         - "wy_pytorch":  exact FP32 WY inverse via torch.linalg.solve_triangular.
         - "wy_triton":   exact FP32 Triton 3.6.0 fused WY nilpotent inverse + analytic backward.
         - "wy_compiled": loop-free torch.compile over parallel WY prep & single scan step.
+
+    When `return_err=True`, also returns the exact FP32 pre-write prediction residual
+    `e_t = v_t - exp(g_t) * (k_t @ S_{t-1})` of shape [B, H, L, d_v] (zero extra matmuls).
     """
     if backend == "wy_pytorch":
         return _chunk_gated_deltanet_wy_core(
-            q, k, v, beta, g, initial_state, chunk_size, use_triton_inv=False, compiled_pieces=False
+            q, k, v, beta, g, initial_state, chunk_size,
+            use_triton_inv=False, compiled_pieces=False, return_err=return_err,
         )
     if backend == "wy_triton":
         return _chunk_gated_deltanet_wy_core(
-            q, k, v, beta, g, initial_state, chunk_size, use_triton_inv=True, compiled_pieces=False
+            q, k, v, beta, g, initial_state, chunk_size,
+            use_triton_inv=True, compiled_pieces=False, return_err=return_err,
         )
     if backend == "wy_compiled":
         return _chunk_gated_deltanet_wy_core(
-            q, k, v, beta, g, initial_state, chunk_size, use_triton_inv=False, compiled_pieces=True
+            q, k, v, beta, g, initial_state, chunk_size,
+            use_triton_inv=False, compiled_pieces=True, return_err=return_err,
         )
     raise ValueError(f"Unknown Gated DeltaNet backend {backend!r}")
 

@@ -13,6 +13,7 @@ from brain_v2.layers import (
     CausalAttentionLayer,
     GatedDeltaNetLayer,
     RMSNorm,
+    ResidualSleepGatedDeltaNetLayer,
     SleepDeltaNetState,
     SleepGatedDeltaNetLayer,
     SleepMemoryState,
@@ -157,9 +158,15 @@ class HybridGatedDeltaNet(nn.Module):
         self.layers = nn.ModuleList(layers)
         self.out_norm = RMSNorm(cfg.d_model)
         self.apply(_init_weights)
-        for lyr in self.layers:
+        use_multiscale = cfg.model_key == "v3_multiscale_deltanet"
+        for i, lyr in enumerate(self.layers):
             if isinstance(lyr, GatedDeltaNetLayer):
-                nn.init.constant_(lyr.a_proj.bias, -2.0)
+                if use_multiscale and i >= cfg.n_layers // 2:
+                    with torch.no_grad():
+                        lyr.A_log.copy_(torch.linspace(-1.8, -0.2, cfg.n_heads, dtype=torch.float32))
+                    nn.init.constant_(lyr.a_proj.bias, -1.2)
+                else:
+                    nn.init.constant_(lyr.a_proj.bias, -2.0)
                 nn.init.constant_(lyr.b_proj.bias, -0.5)
         nn.init.normal_(self.tok_emb.weight, mean=0.0, std=cfg.d_model ** -0.5)
         with torch.no_grad():
@@ -261,9 +268,15 @@ class BrainV2SleepDeltaNet(nn.Module):
         self.out_norm = RMSNorm(cfg.d_model)
 
         self.apply(_init_weights)
-        for lyr in self.layers:
+        use_multiscale = cfg.model_key == "v3_multiscale_deltanet"
+        for i, lyr in enumerate(self.layers):
             if isinstance(lyr, GatedDeltaNetLayer):
-                nn.init.constant_(lyr.a_proj.bias, -2.0)
+                if use_multiscale and i >= cfg.n_layers // 2:
+                    with torch.no_grad():
+                        lyr.A_log.copy_(torch.linspace(-1.8, -0.2, cfg.n_heads, dtype=torch.float32))
+                    nn.init.constant_(lyr.a_proj.bias, -1.2)
+                else:
+                    nn.init.constant_(lyr.a_proj.bias, -2.0)
                 nn.init.constant_(lyr.b_proj.bias, -0.5)
         nn.init.normal_(self.sleep_mem.out_proj.weight, mean=0.0, std=0.04)
         nn.init.constant_(self.sleep_mem.sal_net[-1].bias, -0.3)
@@ -431,9 +444,15 @@ class BrainV3NativeSleepDeltaNet(nn.Module):
         self.layers = nn.ModuleList(layers)
         self.out_norm = RMSNorm(cfg.d_model)
         self.apply(_init_weights)
-        for lyr in self.layers:
+        use_multiscale = cfg.model_key == "v3_multiscale_deltanet"
+        for i, lyr in enumerate(self.layers):
             if isinstance(lyr, GatedDeltaNetLayer):
-                nn.init.constant_(lyr.a_proj.bias, -2.0)
+                if use_multiscale and i >= cfg.n_layers // 2:
+                    with torch.no_grad():
+                        lyr.A_log.copy_(torch.linspace(-1.8, -0.2, cfg.n_heads, dtype=torch.float32))
+                    nn.init.constant_(lyr.a_proj.bias, -1.2)
+                else:
+                    nn.init.constant_(lyr.a_proj.bias, -2.0)
                 nn.init.constant_(lyr.b_proj.bias, -0.5)
             elif isinstance(lyr, SleepGatedDeltaNetLayer):
                 nn.init.constant_(lyr.a_proj.bias, -1.2)
@@ -530,6 +549,77 @@ class BrainV3NativeSleepDeltaNet(nn.Module):
         return h, aux, out_state, {}
 
 
+class BrainV35ResidualSleepDeltaNet(BrainV3NativeSleepDeltaNet):
+    """BrainV3.5: WY-surprise salience, orthogonal residual sleep, zero-dilution additive readout, verified sleep."""
+
+    def __init__(self, cfg: BrainV2Config) -> None:
+        nn.Module.__init__(self)
+        self.cfg = cfg
+        self.name = cfg.model_key
+        self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model, padding_idx=cfg.pad_id)
+        layers: List[nn.Module] = []
+        for i in range(cfg.n_layers):
+            if (i + 1) % 4 == 0:
+                layers.append(
+                    CausalAttentionLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        window=cfg.swa_window,
+                        rope_theta=cfg.rope_theta,
+                    )
+                )
+            elif i >= cfg.n_layers // 2:
+                layers.append(
+                    ResidualSleepGatedDeltaNetLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        chunk_size=cfg.chunk_size,
+                        kernel_backend=cfg.kernel_backend,
+                        buf_seg=cfg.v3_buf_seg,
+                        macro_seg=cfg.v3_macro_seg,
+                        k_buf=cfg.v3_k_buf,
+                        n_extract=cfg.v3_n_extract,
+                        norm_cap_head=cfg.v3_norm_cap_head,
+                        sleep_tol=cfg.sleep_tol,
+                    )
+                )
+            else:
+                layers.append(
+                    GatedDeltaNetLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        chunk_size=cfg.chunk_size,
+                        kernel_backend=cfg.kernel_backend,
+                    )
+                )
+        self.layers = nn.ModuleList(layers)
+        self.out_norm = RMSNorm(cfg.d_model)
+        self.apply(_init_weights)
+        for lyr in self.layers:
+            if isinstance(lyr, GatedDeltaNetLayer):
+                nn.init.constant_(lyr.a_proj.bias, -2.0)
+                nn.init.constant_(lyr.b_proj.bias, -0.5)
+            elif isinstance(lyr, ResidualSleepGatedDeltaNetLayer):
+                nn.init.constant_(lyr.a_proj.bias, -1.2)
+                nn.init.constant_(lyr.b_proj.bias, -0.5)
+                nn.init.constant_(lyr.sal_proj.bias, -0.5)
+                nn.init.constant_(lyr.slow_mix_gate.bias, -1.0)
+                with torch.no_grad():
+                    lyr.slow_out_norm.weight.fill_(0.35)
+                    lyr.slow_read_w.copy_(
+                        torch.eye(cfg.d_head, dtype=torch.float32).unsqueeze(0).repeat(cfg.n_heads, 1, 1)
+                    )
+        nn.init.normal_(self.tok_emb.weight, mean=0.0, std=cfg.d_model ** -0.5)
+        with torch.no_grad():
+            self.tok_emb.weight[cfg.pad_id].zero_()
+
+
 def build_v2_model(
     model_key: str,
     tier: str = "tier_s",
@@ -538,12 +628,14 @@ def build_v2_model(
     cfg = get_tier_config(tier=tier, model_key=model_key, **overrides)
     if model_key == "v2_transformer_pp":
         return TransformerPP(cfg)
-    if model_key == "v2_gated_deltanet":
+    if model_key in ("v2_gated_deltanet", "v3_multiscale_deltanet"):
         return HybridGatedDeltaNet(cfg)
     if model_key == "v2_brain_sleep_deltanet":
         return BrainV2SleepDeltaNet(cfg)
     if model_key == "v3_native_sleep_deltanet":
         return BrainV3NativeSleepDeltaNet(cfg)
+    if model_key == "v35_residual_sleep_deltanet":
+        return BrainV35ResidualSleepDeltaNet(cfg)
     raise ValueError(f"Unknown model_key {model_key!r}")
 
 
@@ -555,6 +647,7 @@ __all__ = [
     "HybridGatedDeltaNet",
     "BrainV2SleepDeltaNet",
     "BrainV3NativeSleepDeltaNet",
+    "BrainV35ResidualSleepDeltaNet",
     "build_v2_model",
     "count_trainable_params",
     "count_non_emb_params",

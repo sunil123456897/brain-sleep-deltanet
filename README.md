@@ -1,15 +1,15 @@
-# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` & Continual Memory Lab, Stages 1-11)
+# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` & Continual Memory Lab, Stages 1-12)
 
 Research laboratory exploring brain-inspired continual language models combining **Titans**, **HOPE**, and **offline SWS/REM sleep consolidation** with strict `O(1)` state memory, zero-cheat benchmarks, and falsification-first ablations.
 
-- **Stages 7-11 (`brain_v2/`, scalable real-prose LM `22M -> 59M`, `32,768` ByteLevel BPE):** Chunkwise parallel WY `GatedDeltaNet` (`3:1` hybrid with `SWA=256`, exact FP32 PyTorch & Triton 3.6+ kernels), real `FineWeb-Edu` + `LAMBADA` + 3-way-interference multi-token RULER (`gap >= 512 / 1024`), external-sidecar falsification (`BrainV2 v2`), native in-layer dual-timescale sleep (`BrainV3`: `v3_native_sleep_deltanet`), Colab T4 `59M` scaling run, and `4x1024` TBPTT forensic checkpoint dissection.
+- **Stages 7-12 (`brain_v2/`, scalable real-prose LM `22M -> 59M`, `32,768` ByteLevel BPE):** Chunkwise parallel WY `GatedDeltaNet` (`3:1` hybrid with `SWA=256`, exact FP32 PyTorch & Triton 3.6+ kernels), real `FineWeb-Edu` + `LAMBADA` + 3-way-interference multi-token RULER (`gap >= 512 / 1024`), external-sidecar falsification (`BrainV2 v2`), native in-layer sleep (`BrainV3`), Colab T4 `59M` scaling run, `4x1024` TBPTT forensic dissection, and Stage 12 confounder control (`v3_multiscale_deltanet`) + `BrainV3.5` (`v35_residual_sleep_deltanet`) closing in-layer linear matrix sleep with a definitive `KILL` verdict.
 - **Stages 1-6 (`models/s1..s6*`, continual memory elimination tournament):** From `MultiDay-MemoryWorld` (Stages 1-2) and `ContinualProseWorld` (Stages 3-5, `95.25%` unseen-syntax accuracy, `L=5120`) to Stage-6 `BrainLM` (`5.51M`, `brain_chat.py`).
 
 ---
 
 ## Headline Results: `BrainV3` Scalable Architecture (Stages 7-11)
 
-All Stage 7-11 code lives in [brain_v2/](brain_v2) + [runner_v2.py](runner_v2.py), verified by **24/24** invariant tests in [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) (exact WY/Triton FP32 parity `< 1e-4`, strict causality `0.0`, `O(1)` vs `O(L)` state bytes, `4x` TBPTT streaming parity `< 1e-4`, bounded SHY homeostasis, zero dead BF16 grads).
+All Stage 7-12 code lives in [brain_v2/](brain_v2) + [runner_v2.py](runner_v2.py), verified by **33/33** invariant tests in [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) (exact WY/Triton FP32 parity `< 1e-4`, exact WY pre-write residual `return_err` `< 1e-4`, strict causality `0.0`, `O(1)` vs `O(L)` state bytes, `4x` TBPTT streaming parity `< 1e-4`, bounded SHY homeostasis, zero dead BF16 grads).
 
 ### Stage 9 (`tier_s` ~22.3M, `25.0M` tokens, `L=1024`, RTX 5060 BF16)
 
@@ -31,19 +31,21 @@ Full analysis: [STAGE10_SCALING_REPORT.md](STAGE10_SCALING_REPORT.md) | Raw JSON
 | `v2_gated_deltanet` | 58.96M (42.18M) | 8,180 | 5,010 MB | **2.68 MB** (`O(1)`) | 318.00 | 311.45 (308.77) | 349.96 (352.18) | 323.15 | 7.476 / 7.195 | **6.562** |
 | **`v3_native_sleep_deltanet`** | 58.99M (42.22M) | 7,079 (`1.155x`) | 5,196 MB | 3.93 MB (`O(1)`) | 315.27 | 310.07 (307.35) | 348.27 (**350.96**) | 329.47 | 7.259 / 7.094 | 6.665 |
 
-### Stage 11 (`tier_s` ~22.3M, `4x1024` TBPTT, `25.0M` tokens, RTX 5060 BF16 + Forensic Dissection)
+### Stages 11-12 (`tier_s` ~22.3M, `4x1024` TBPTT, `25.0M` tokens, RTX 5060 BF16 + Final `KILL` Verdict)
 
-Full analysis: [STAGE11_TBPTT4_V3_REPORT.md](STAGE11_TBPTT4_V3_REPORT.md) | Raw JSON: [results/stage11_v3_tbptt4_tier_s_scoreboard.json](results/stage11_v3_tbptt4_tier_s_scoreboard.json) vs [results/stage8a_tbptt4_tier_s_scoreboard.json](results/stage8a_tbptt4_tier_s_scoreboard.json)
+Full analysis: [STAGE11_TBPTT4_V3_REPORT.md](STAGE11_TBPTT4_V3_REPORT.md), [STAGE12_V35_VERDICT_REPORT.md](STAGE12_V35_VERDICT_REPORT.md) | Raw JSON: [results/stage8a_tbptt4_tier_s_scoreboard.json](results/stage8a_tbptt4_tier_s_scoreboard.json), [results/stage11_v3_tbptt4_tier_s_scoreboard.json](results/stage11_v3_tbptt4_tier_s_scoreboard.json), [results/stage12_v35_tbptt4_tier_s_scoreboard.json](results/stage12_v35_tbptt4_tier_s_scoreboard.json)
 
-| Model (`4x1024` TBPTT, identical batches) | Params | `tok/s` | State | `val_fw1024` | `ood_fw4096` (`late`) | `ood_fw8192` (`late`) | `lambada` | `mt4k` NLL | `upd4k` NLL | `2hop 1k/4k` NLL |
+| Model (`4x1024` TBPTT, identical 1,525 batches) | Params | `tok/s` | State | `val_fw1024` | `ood_fw4096` (`late`) | `ood_fw8192` (`late`) | `lambada` | `mt4k` NLL | `upd4k` NLL | `2hop 1k/4k` NLL |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
 | `v2_gated_deltanet` (Stage 8A) | 22.28M | **25,121** | **1.12 MB** | **197.81** | **198.88** (**196.85**) | **218.00** (**220.10**) | 219.29 | 7.086 | 7.038 | 6.772 / 6.858 |
+| `v3_multiscale_deltanet` (Stage 12 ctrl) | 22.28M | 20,901 | **1.12 MB** | 198.08 | 200.58 (198.42) | 219.31 (221.86) | 217.73 | 7.010 | 6.985 | 6.731 / 6.815 |
 | `v2_brain_sleep` (Stage 8A sidecar) | 22.18M | 18,125 | 2.32 MB | 198.25 | 200.47 (198.52) | 218.99 (221.03) | 212.50 | 7.108 | 6.982 | 6.338 / 6.401 |
-| **`v3_native_sleep` (Stage 11)** | 22.29M | 19,077 | 1.70 MB | 198.28 | 200.12 (197.67) | 219.48 (221.31) | **209.58** (`-9.71`) | **6.976** | **6.928** | **6.133 / 6.176** (`-0.68`) |
+| `v3_native_sleep` (Stage 11 convex) | 22.29M | 19,077 | 1.70 MB | 198.28 | 200.12 (197.67) | 219.48 (221.31) | 209.58 | **6.976** | **6.928** | **6.133 / 6.176** |
+| `v35_residual_sleep` (Stage 12 WY-res) | 22.35M | 9,610 | 1.70 MB | 198.61 | 200.41 (198.11) | 220.11 (221.77) | **208.42** | 7.104 | 7.031 | 6.245 / 6.293 |
 
-**Key Honest Findings (Stages 7-11):**
-- **Proven:** `3:1` WY `GatedDeltaNet` + `SWA(256)` scales smoothly from `22M -> 59M`, beating `Transformer++` by `-111` PPL on `ood_fw8192_late` at `22M` (`25M` tokens) and `-10.1` PPL even under-trained at `59M` (`10M` tokens) using `24.4x` less state memory (`3.93 MB` vs `96.0 MB`). `BrainV3` keeps a constant `~1.15x` throughput overhead across scale (`22M -> 59M`).
-- **Falsified / Bottlenecks Found:** External 1-layer sidecar (`BrainV2 v2`) failed to produce meaningful test-time sleep gains (`<= 0.16` PPL). In `BrainV3`, even with 7 sleep cycles/stream (`4x1024` TBPTT), test-time sleep `N=0 -> N=2/4` moved prose/RULER monotonically on 4/5 splits but stayed small (`-0.10..-0.18` PPL, `-0.014` 2-hop NLL). Forensic checkpoint probing identified why: (1) flat salience (`0.37 +- 0.05`, no prediction-error surprise), (2) shared `k/v` redundancy (`cos(o_fast, o_slow) = 0.38 -> 0.76`), and (3) convex-blend dilution pushing `mix_gate` to `8-10%` even as `slow_decay` fell to `0.0004`. Meanwhile, `v3`'s large `N=0` LAMBADA (`-9.71`) and 2-hop (`-0.68`) edge correlated with spontaneous multi-scale decay specialization (`L0` half-life `581` tok vs `L4..L6` `36-136` tok).
+**Key Honest Findings (Stages 7-12):**
+- **Proven System-1 Backbone:** `3:1` WY `HybridGatedDeltaNet` + `SWA(256)` scales smoothly from `22M -> 59M`, beating `Transformer++` by `-111` PPL on `ood_fw8192_late` at `22M` (`25M` tokens) and `-10.1` PPL even under-trained at `59M` (`10M` tokens) using `24.4x` less state memory (`2.68-3.93 MB` vs `96.0 MB`).
+- **Definitive `KILL` on In-Layer Matrix Sleep:** Across 4 architectures (`BrainV2 v1/v2`, `BrainV3`, `BrainV3.5`), even after fixing salience contrast (`5.5x` via exact WY `return_err`), orthogonality (`cos 0.76 -> 0.25..0.50`), zero-dilution additive readout, and verified monotonic rollback (`accept = 1.000`), SGD still pushed `mix_gate` to `4.5-5.7%` (`||dH||/||H|| = 0.12-0.34%`), yielding only `-0.02..-0.18` PPL test-time sleep gain. Meanwhile, all 3 sleep-trained models acted as training-time regularizers extending `L0` half-life (`265-301 -> 518-581` tok) and gaining `-6.8..-10.9` PPL on LAMBADA and `-0.43..-0.68` NLL on 2-hop (refuted as decay-only by `v3_multiscale_deltanet`). Next step: **Dual-Process System 1 (`HybridGatedDeltaNet`) + System 2 (discrete verified Wake-Sleep)**.
 
 ### Quick Start (`brain_v2` / `BrainV3`)
 
@@ -330,13 +332,13 @@ See [hypotheses.md](hypotheses.md) for the full v1 -> v2 calibration record, hyp
 
 ## Repository Layout
 
-### Scalable `BrainV2` / `BrainV3` Package (Stages 7-11)
-- [brain_v2/](brain_v2) - `config.py` (iso-param `tier_s/m/l`), `kernels.py` (chunkwise WY GatedDeltaNet PyTorch/Triton + chunked CE), `layers.py` (`GatedDeltaNetLayer`, `SleepGatedDeltaNetLayer`, `SleepNeocortexModule`), `models.py` (`TransformerPP`, `HybridGatedDeltaNet`, `BrainV2SleepDeltaNet`, `BrainV3NativeSleepDeltaNet`), `data.py` (`32k` BPE, disjoint 3-way-interference multi-token RULER)
+### Scalable `BrainV2` / `BrainV3` Package (Stages 7-12)
+- [brain_v2/](brain_v2) - `config.py` (iso-param `tier_s/m/l`), `kernels.py` (chunkwise WY GatedDeltaNet PyTorch/Triton + `return_err` + chunked CE), `layers.py` (`GatedDeltaNetLayer`, `SleepGatedDeltaNetLayer`, `ResidualSleepGatedDeltaNetLayer`, `SleepNeocortexModule`), `models.py` (`TransformerPP`, `HybridGatedDeltaNet`, `BrainV2SleepDeltaNet`, `BrainV3NativeSleepDeltaNet`, `BrainV35ResidualSleepDeltaNet`), `data.py` (`32k` BPE, disjoint 3-way-interference multi-token RULER)
 - [runner_v2.py](runner_v2.py) - Kernel benchmark, smoke-train, TBPTT training, sleep sweep & counterfactual AB runner (auto BF16/FP16)
 - [data_v2/bpe_32k.json](data_v2/bpe_32k.json) - `32,768` ByteLevel BPE tokenizer trained strictly on `FineWeb-Edu rg 0..15`
-- [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) - 24 invariant tests (WY/Triton exactness, causality, `O(1)` vs `O(L)`, `4x` TBPTT streaming parity, SHY homeostasis, `tier_s/m` iso-param)
-- [STAGE7_REPORT.md](STAGE7_REPORT.md), [STAGE8A_REPORT.md](STAGE8A_REPORT.md), [STAGE9_V3_REPORT.md](STAGE9_V3_REPORT.md), [STAGE10_SCALING_REPORT.md](STAGE10_SCALING_REPORT.md), [STAGE11_TBPTT4_V3_REPORT.md](STAGE11_TBPTT4_V3_REPORT.md) - Stage 7-11 experimental & forensic reports
-- [results/stage7b_tier_s_scoreboard.json](results/stage7b_tier_s_scoreboard.json), [results/stage7c_tier_s_scoreboard.json](results/stage7c_tier_s_scoreboard.json), [results/stage8a_tbptt4_tier_s_scoreboard.json](results/stage8a_tbptt4_tier_s_scoreboard.json), [results/stage9_v3_tier_s_scoreboard.json](results/stage9_v3_tier_s_scoreboard.json), [results/stage10_tier_m_scoreboard.json](results/stage10_tier_m_scoreboard.json), [results/stage11_v3_tbptt4_tier_s_scoreboard.json](results/stage11_v3_tbptt4_tier_s_scoreboard.json) - Canonical Stage 7-11 JSON scoreboards
+- [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) - 33 invariant tests (WY/Triton & `return_err` exactness, causality, `O(1)` vs `O(L)`, `4x` TBPTT streaming parity, SHY homeostasis, `tier_s/m` iso-param)
+- [STAGE7_REPORT.md](STAGE7_REPORT.md), [STAGE8A_REPORT.md](STAGE8A_REPORT.md), [STAGE9_V3_REPORT.md](STAGE9_V3_REPORT.md), [STAGE10_SCALING_REPORT.md](STAGE10_SCALING_REPORT.md), [STAGE11_TBPTT4_V3_REPORT.md](STAGE11_TBPTT4_V3_REPORT.md), [STAGE12_V35_VERDICT_REPORT.md](STAGE12_V35_VERDICT_REPORT.md) - Stage 7-12 experimental & forensic reports
+- [results/stage7b_tier_s_scoreboard.json](results/stage7b_tier_s_scoreboard.json), [results/stage7c_tier_s_scoreboard.json](results/stage7c_tier_s_scoreboard.json), [results/stage8a_tbptt4_tier_s_scoreboard.json](results/stage8a_tbptt4_tier_s_scoreboard.json), [results/stage9_v3_tier_s_scoreboard.json](results/stage9_v3_tier_s_scoreboard.json), [results/stage10_tier_m_scoreboard.json](results/stage10_tier_m_scoreboard.json), [results/stage11_v3_tbptt4_tier_s_scoreboard.json](results/stage11_v3_tbptt4_tier_s_scoreboard.json), [results/stage12_v35_tbptt4_tier_s_scoreboard.json](results/stage12_v35_tbptt4_tier_s_scoreboard.json) - Canonical Stage 7-12 JSON scoreboards
 
 ### Elimination Tournament Archive (Stages 1-6)
 - [arena.py](arena.py) - Stage-1 `MultiDay-MemoryWorld` generator and collision/integrity verifier
