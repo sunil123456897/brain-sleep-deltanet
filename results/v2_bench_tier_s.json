@@ -1,0 +1,78 @@
+{
+  "tier": "tier_s",
+  "kernels": {
+    "naive": {
+      "ms_fwd_bwd_L1024": 899.13,
+      "peak_mb": 196.6
+    },
+    "wy_pytorch": {
+      "ms_fwd_bwd_L1024": 14.908,
+      "peak_mb": 173.1
+    },
+    "wy_triton": {
+      "ms_fwd_bwd_L1024": 15.534,
+      "peak_mb": 143.1
+    },
+    "wy_compiled": {
+      "ms_fwd_bwd_L1024": 15.749,
+      "peak_mb": 153.9
+    }
+  },
+  "models": {
+    "v2_transformer_pp": {
+      "L1024": {
+        "params_total": 22123840,
+        "params_non_emb": 11638080,
+        "tok_per_sec": 65754.7,
+        "ms_per_step": 62.29,
+        "peak_vram_mb": 1204.5,
+        "state_kb_per_stream": 10240.0
+      },
+      "L4096": {
+        "params_total": 22123840,
+        "params_non_emb": 11638080,
+        "tok_per_sec": 53256.4,
+        "ms_per_step": 76.91,
+        "peak_vram_mb": 1216.5,
+        "state_kb_per_stream": 40960.0
+      }
+    },
+    "v2_gated_deltanet": {
+      "L1024": {
+        "params_total": 22275994,
+        "params_non_emb": 11790234,
+        "tok_per_sec": 22560.8,
+        "ms_per_step": 181.55,
+        "peak_vram_mb": 2065.6,
+        "state_kb_per_stream": 1142.5
+      },
+      "L4096": {
+        "params_total": 22275994,
+        "params_non_emb": 11790234,
+        "tok_per_sec": 7960.5,
+        "ms_per_step": 514.54,
+        "peak_vram_mb": 2070.3,
+        "state_kb_per_stream": 1142.5
+      }
+    },
+    "v2_brain_sleep_deltanet": {
+      "L1024": {
+        "params_total": 22073460,
+        "params_non_emb": 11587700,
+        "tok_per_sec": 17017.9,
+        "ms_per_step": 240.69,
+        "peak_vram_mb": 2324.8,
+        "state_kb_per_stream": 2744.07
+      },
+      "L4096": {
+        "params_total": 22073460,
+        "params_non_emb": 11587700,
+        "tok_per_sec": 5095.5,
+        "ms_per_step": 803.85,
+        "peak_vram_mb": 2362.6,
+        "state_kb_per_stream": 2744.07
+      }
+    }
+  },
+  "best_backend": "wy_pytorch"
+}

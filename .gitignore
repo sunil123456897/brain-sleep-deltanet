@@ -2,6 +2,7 @@ __pycache__/
 .pytest_cache/
 *.pt
 *.pth
+*.bin
 *.pyc
 *.pyo
 .DS_Store
