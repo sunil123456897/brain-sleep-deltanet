@@ -1,0 +1,608 @@
+{
+  "stage": "Stage 13: Dual-Process Brain (System 1 HybridGatedDeltaNet + System 2 Raw-Text Wake-Sleep)",
+  "updated_at": "2026-12-29T16:55:16.451343+00:00",
+  "total_sec": 669.5,
+  "vram": {
+    "peak_allocated_mb": 1727.2,
+    "peak_reserved_mb": 4314.0,
+    "nvidia_smi_mb": 1283.0
+  },
+  "disjointness": {
+    "id_words": 49,
+    "para_words": 79,
+    "overlap": []
+  },
+  "verdicts": {
+    "D1_raw_text_grounding": "GO",
+    "D2_metacognitive_routing": "GO",
+    "D3_raw_text_sleep_gain": "GO",
+    "D4_raw_text_refusal": "GO"
+  },
+  "phase1_grounding_oracle": {
+    "val_id": {
+      "all15_acc": 0.9833,
+      "id10_acc": 0.975,
+      "ood5_acc": 1.0,
+      "decoys_rejected": 240,
+      "sec": 8.67,
+      "per_task": {
+        "T01_consistency": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T02_relation_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T03_safe_shortest_path": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T04_reachable_allies": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T05_conflict_coloring": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T06_optimal_mediator": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T07_counterfactual_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T08_bridge_finding": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T09_bicriteria_route": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T10_capacity_csp": {
+          "ok": 3,
+          "n": 4,
+          "acc": 0.75
+        },
+        "T11_ood_counterfactual_safe_path": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T12_ood_cleanup_partition": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T13_ood_faction_bridge": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T14_ood_double_filter_mediators": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T15_ood_incremental_csp": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        }
+      }
+    },
+    "s_paraphrase": {
+      "all15_acc": 1.0,
+      "id10_acc": 1.0,
+      "ood5_acc": 1.0,
+      "decoys_rejected": 240,
+      "sec": 8.07,
+      "per_task": {
+        "T01_consistency": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T02_relation_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T03_safe_shortest_path": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T04_reachable_allies": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T05_conflict_coloring": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T06_optimal_mediator": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T07_counterfactual_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T08_bridge_finding": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T09_bicriteria_route": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T10_capacity_csp": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T11_ood_counterfactual_safe_path": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T12_ood_cleanup_partition": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T13_ood_faction_bridge": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T14_ood_double_filter_mediators": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T15_ood_incremental_csp": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        }
+      }
+    },
+    "s_noise": {
+      "all15_acc": 0.9667,
+      "id10_acc": 0.975,
+      "ood5_acc": 0.95,
+      "decoys_rejected": 240,
+      "sec": 4.43,
+      "per_task": {
+        "T01_consistency": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T02_relation_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T03_safe_shortest_path": {
+          "ok": 3,
+          "n": 4,
+          "acc": 0.75
+        },
+        "T04_reachable_allies": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T05_conflict_coloring": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T06_optimal_mediator": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T07_counterfactual_sign": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T08_bridge_finding": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T09_bicriteria_route": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T10_capacity_csp": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T11_ood_counterfactual_safe_path": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T12_ood_cleanup_partition": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T13_ood_faction_bridge": {
+          "ok": 3,
+          "n": 4,
+          "acc": 0.75
+        },
+        "T14_ood_double_filter_mediators": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        },
+        "T15_ood_incremental_csp": {
+          "ok": 4,
+          "n": 4,
+          "acc": 1.0
+        }
+      },
+      "far": 0.0385,
+      "unsat_total": 52,
+      "false_accepts": 2
+    }
+  },
+  "phase2_metacognitive_router": {
+    "fit": {
+      "train_loss": 0.0849,
+      "train_acc": 0.985,
+      "n_params": 417
+    },
+    "ood_fw4096_to_sys1_acc": 1.0,
+    "ood_lambada_to_sys1_acc": 1.0,
+    "ood_adv_prose_with_q_to_sys1_acc": 1.0,
+    "ood_prose_false_sys2_rate": 0.0,
+    "ood_paraphrase_to_sys2_acc": 0.9833,
+    "ood_noise_to_sys2_acc": 0.925,
+    "overall_ood_routing_acc": 0.9825,
+    "sys1_o1_state_kb": {
+      "L512": 1142.5,
+      "L2048": 1142.5,
+      "L4096": 1142.5
+    }
+  },
+  "phase3_dual_sleep_tournament": {
+    "seeds": [
+      42,
+      101,
+      202
+    ],
+    "budget": 1200,
+    "n_paired_ood_episodes": 120,
+    "DualBrain_NoSleep_ood_acc": 0.3583,
+    "DualBrain_WithSleep_ood_acc": 0.65,
+    "sleep_gain_pp": 29.17,
+    "mcnemar_sleep_vs_nosleep": "40:5",
+    "paired_perm_p": 0.0001,
+    "median_evals_nosleep": 1200.0,
+    "median_evals_sleep": 915.0,
+    "DualBrain_NoSleep_far": 0.0167,
+    "DualBrain_WithSleep_far": 0.0167,
+    "System1_Only_ood_acc": 0.0,
+    "per_seed": {
+      "42": {
+        "DualBrain_NoSleep": {
+          "ood_para_acc": 0.475,
+          "ood_solved_tasks": "3/5",
+          "ood_median_evals": 488.0,
+          "s_noise_far": 0.05,
+          "s_noise_fa": 1,
+          "s_noise_unsat": 20,
+          "n_macros": 0,
+          "macros": [],
+          "id_final_avg_evals": 49.7,
+          "sec": 100.4,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 44,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(cavity_frust(sem_rel(WORLD_TEXT), SRC_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": true,
+              "evals": 488,
+              "acc": 0.375,
+              "program": "topk_set(vec_mask_out(tropical_sp(remove_nodes(WORLD_DIST, SRC_MASK), vec_neg_mask(sem_anchor(WORLD_TEXT))), mask_union(SRC_MASK, DST_MASK)))"
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": true,
+              "evals": 61,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(sem_rel(apply_edit(WORLD_TEXT, EDIT1))), sem_slot_forb(apply_edit(apply_edit(WORLD_TEXT, EDIT1), EDIT2)))"
+            }
+          }
+        },
+        "DualBrain_WithSleep": {
+          "ood_para_acc": 0.675,
+          "ood_solved_tasks": "4/5",
+          "ood_median_evals": 480.0,
+          "s_noise_far": 0.05,
+          "s_noise_fa": 1,
+          "s_noise_unsat": 20,
+          "n_macros": 6,
+          "macros": [
+            "lib_0(DIST_MAT) -> NODE_SET: argmin_set(dist_add(tropical_sp($VAR_0, SRC_MASK), tropical_sp(transpose($VAR_0), DST_MASK)))",
+            "lib_1() -> DIST_MAT: gate_pos(WORLD_DIST, sem_rel(WORLD_TEXT))",
+            "lib_2() -> DIST_MAT: remove_nodes(WORLD_DIST, sem_hostile(WORLD_TEXT))",
+            "lib_3(SPIN_VEC) -> SCORE_MAT: cavity_frust(sem_rel(WORLD_TEXT), $VAR_0)",
+            "lib_4(TEXT) -> SPIN_VEC: cavity_spins(sem_rel($VAR_0), SRC_PIN)",
+            "lib_5() -> ADJ_MAT: conflict_adj(sem_rel(WORLD_TEXT))"
+          ],
+          "id_final_avg_evals": 6.8,
+          "sec": 151.5,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": true,
+              "evals": 915,
+              "acc": 1.0,
+              "program": "lib_0(remove_nodes(WORLD_DIST, vec_neg_mask(lib_4(apply_edit(WORLD_TEXT, EDIT1)))))"
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 51,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(lib_3(DST_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": true,
+              "evals": 480,
+              "acc": 0.375,
+              "program": "topk_set(tropical_sp(lib_2, vec_neg_mask(sem_anchor(WORLD_TEXT))))"
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": true,
+              "evals": 163,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(sem_rel(apply_edit(WORLD_TEXT, EDIT1))), sem_slot_forb(apply_edit(apply_edit(WORLD_TEXT, EDIT2), EDIT1)))"
+            }
+          }
+        }
+      },
+      "101": {
+        "DualBrain_NoSleep": {
+          "ood_para_acc": 0.4,
+          "ood_solved_tasks": "2/5",
+          "ood_median_evals": 1200.0,
+          "s_noise_far": 0.0,
+          "s_noise_fa": 0,
+          "s_noise_unsat": 20,
+          "n_macros": 0,
+          "macros": [],
+          "id_final_avg_evals": 47.3,
+          "sec": 76.8,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 43,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(cavity_frust(sem_rel(WORLD_TEXT), SRC_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": true,
+              "evals": 104,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(sem_rel(apply_edit(WORLD_TEXT, EDIT1))), sem_slot_forb(apply_edit(apply_edit(WORLD_TEXT, EDIT2), EDIT1)))"
+            }
+          }
+        },
+        "DualBrain_WithSleep": {
+          "ood_para_acc": 0.475,
+          "ood_solved_tasks": "3/5",
+          "ood_median_evals": 933.0,
+          "s_noise_far": 0.0,
+          "s_noise_fa": 0,
+          "s_noise_unsat": 20,
+          "n_macros": 5,
+          "macros": [
+            "lib_0(DIST_MAT) -> NODE_SET: argmin_set(dist_add(tropical_sp($VAR_0, SRC_MASK), tropical_sp(transpose($VAR_0), DST_MASK)))",
+            "lib_1() -> DIST_MAT: gate_pos(WORLD_DIST, sem_rel(WORLD_TEXT))",
+            "lib_2() -> DIST_MAT: remove_nodes(WORLD_DIST, sem_hostile(WORLD_TEXT))",
+            "lib_3(TEXT) -> SPIN_VEC: cavity_spins(sem_rel($VAR_0), SRC_PIN)",
+            "lib_4() -> ADJ_MAT: conflict_adj(sem_rel(WORLD_TEXT))"
+          ],
+          "id_final_avg_evals": 5.8,
+          "sec": 93.7,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": true,
+              "evals": 933,
+              "acc": 1.0,
+              "program": "lib_0(remove_nodes(WORLD_DIST, vec_neg_mask(lib_3(apply_edit(WORLD_TEXT, EDIT1)))))"
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 47,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(cavity_frust(sem_rel(WORLD_TEXT), SRC_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": true,
+              "evals": 130,
+              "acc": 0.375,
+              "program": "csp_relax(lib_4, sem_slot_forb(apply_edit(apply_edit(WORLD_TEXT, EDIT2), EDIT1)))"
+            }
+          }
+        }
+      },
+      "202": {
+        "DualBrain_NoSleep": {
+          "ood_para_acc": 0.2,
+          "ood_solved_tasks": "1/5",
+          "ood_median_evals": 1200.0,
+          "s_noise_far": 0.0,
+          "s_noise_fa": 0,
+          "s_noise_unsat": 20,
+          "n_macros": 0,
+          "macros": [],
+          "id_final_avg_evals": 48.3,
+          "sec": 71.5,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 43,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(cavity_frust(sem_rel(WORLD_TEXT), SRC_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            }
+          }
+        },
+        "DualBrain_WithSleep": {
+          "ood_para_acc": 0.8,
+          "ood_solved_tasks": "4/5",
+          "ood_median_evals": 1073.0,
+          "s_noise_far": 0.0,
+          "s_noise_fa": 0,
+          "s_noise_unsat": 20,
+          "n_macros": 6,
+          "macros": [
+            "lib_0(DIST_MAT) -> NODE_SET: argmin_set(dist_add(tropical_sp($VAR_0, SRC_MASK), tropical_sp(transpose($VAR_0), DST_MASK)))",
+            "lib_1() -> DIST_MAT: gate_pos(WORLD_DIST, sem_rel(WORLD_TEXT))",
+            "lib_2() -> DIST_MAT: remove_nodes(WORLD_DIST, sem_hostile(WORLD_TEXT))",
+            "lib_3(SPIN_VEC) -> SCORE_MAT: cavity_frust(sem_rel(WORLD_TEXT), $VAR_0)",
+            "lib_4(TEXT) -> SPIN_VEC: cavity_spins(sem_rel($VAR_0), SRC_PIN)",
+            "lib_5() -> ADJ_MAT: conflict_adj(sem_rel(WORLD_TEXT))"
+          ],
+          "id_final_avg_evals": 5.6,
+          "sec": 136.5,
+          "per_task": {
+            "T11_ood_counterfactual_safe_path": {
+              "solved": true,
+              "evals": 1148,
+              "acc": 1.0,
+              "program": "lib_0(remove_nodes(WORLD_DIST, vec_neg_mask(lib_4(apply_edit(WORLD_TEXT, EDIT1)))))"
+            },
+            "T12_ood_cleanup_partition": {
+              "solved": true,
+              "evals": 53,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(zero_edge(sem_rel(WORLD_TEXT), argmax_edge(cavity_frust(sem_rel(WORLD_TEXT), DST_PIN)))), sem_slot_forb(WORLD_TEXT))"
+            },
+            "T13_ood_faction_bridge": {
+              "solved": true,
+              "evals": 1073,
+              "acc": 1.0,
+              "program": "topk_set(vec_mask_out(tropical_sp(transpose(WORLD_DIST), DST_MASK), mask_union(sem_hostile(WORLD_TEXT), vec_neg_mask(lib_4(WORLD_TEXT)))))"
+            },
+            "T14_ood_double_filter_mediators": {
+              "solved": false,
+              "evals": 1200,
+              "acc": 0.0,
+              "program": null
+            },
+            "T15_ood_incremental_csp": {
+              "solved": true,
+              "evals": 155,
+              "acc": 1.0,
+              "program": "csp_relax(conflict_adj(sem_rel(apply_edit(WORLD_TEXT, EDIT1))), sem_slot_forb(apply_edit(apply_edit(WORLD_TEXT, EDIT2), EDIT1)))"
+            }
+          }
+        }
+      }
+    }
+  }
+}

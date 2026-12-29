@@ -1,9 +1,31 @@
-# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` & Continual Memory Lab, Stages 1-12)
+# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` / `DualProcessBrain`, Stages 1-13)
 
-Research laboratory exploring brain-inspired continual language models combining **Titans**, **HOPE**, and **offline SWS/REM sleep consolidation** with strict `O(1)` state memory, zero-cheat benchmarks, and falsification-first ablations.
+Research laboratory exploring brain-inspired continual architectures combining **Titans**, **HOPE**, and **offline SWS/REM sleep consolidation** with strict `O(1)` state memory, zero-cheat benchmarks, and falsification-first ablations.
 
+- **Stage 13 (`brain_dual/`, Unified Dual-Process Brain - `D1..D4 = GO`):** Couples **System 1** (`HybridGatedDeltaNet`, `22.28M`, strictly constant `1,142.5 KB` `O(1)` recurrent state, `-111` PPL over `Transformer++` at `L=8192`) + a **`417`-parameter lexicon-blind `MetacognitiveRouter`** (11 pure System-1 surprisal/entropy/state-volatility scalars, `98.25%` OOD routing, `0.00%` prose FPR including adversarial prose-with-question) + **System 2** (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder` + discrete MDL Wake-Sleep + `Hollow-Cavity` / `Tropical` / `BrickBV2` solvers). Achieves **`100.00%`** unseen-paraphrase raw-text grounding (`240/240` decoys rejected), **`+29.17 pp`** 3-seed paired raw-text OOD sleep gain (`65.00%` vs `35.83%`, McNemar `40:5`, `p = 0.00010`, `7.98x` ID search speedup), and **`1.67%` FAR** on UNSAT contradictions inside **`1,283 MB` real GPU VRAM**.
 - **Stages 7-12 (`brain_v2/`, scalable real-prose LM `22M -> 59M`, `32,768` ByteLevel BPE):** Chunkwise parallel WY `GatedDeltaNet` (`3:1` hybrid with `SWA=256`, exact FP32 PyTorch & Triton 3.6+ kernels), real `FineWeb-Edu` + `LAMBADA` + 3-way-interference multi-token RULER (`gap >= 512 / 1024`), external-sidecar falsification (`BrainV2 v2`), native in-layer sleep (`BrainV3`), Colab T4 `59M` scaling run, `4x1024` TBPTT forensic dissection, and Stage 12 confounder control (`v3_multiscale_deltanet`) + `BrainV3.5` (`v35_residual_sleep_deltanet`) closing in-layer linear matrix sleep with a definitive `KILL` verdict.
 - **Stages 1-6 (`models/s1..s6*`, continual memory elimination tournament):** From `MultiDay-MemoryWorld` (Stages 1-2) and `ContinualProseWorld` (Stages 3-5, `95.25%` unseen-syntax accuracy, `L=5120`) to Stage-6 `BrainLM` (`5.51M`, `brain_chat.py`).
+
+---
+
+## Headline Result: Stage 13 Dual-Process Brain (`brain_dual/`, 100% Raw English Text)
+
+Full analysis: [STAGE13_DUAL_PROCESS_REPORT.md](STAGE13_DUAL_PROCESS_REPORT.md) | Raw JSON: [results/stage13_dual_process_scoreboard.json](results/stage13_dual_process_scoreboard.json) | Invariants: **38/38** passing across [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py) (`5/5`) + [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) (`33/33`).
+
+| Pre-Registered Gate | Observed Result (RTX 5060, `nvidia-smi = 1,283 MB`) | Verdict |
+|---|---|:---:|
+| **D1 (Zero-Regex Raw-Text Grounding)** | `val_id = 98.33%`, unseen `s_paraphrase = 100.00%`, `s_noise = 96.67%` (`FAR = 3.85%`), `240/240` decoys rejected per split | **GO** |
+| **D2 (Lexicon-Blind Metacognitive Routing)** | `98.25%` OOD routing (`417` params, 11 System-1 uncertainty scalars), `FW = 100%`, `LB = 100%`, `AdvProseQ = 100%`, `FPR = 0.00%` | **GO** |
+| **D3 (3-Seed Raw-Text OOD Sleep Gain `@1200`)** | `DualBrain_WithSleep = 65.00%` vs `NoSleep = 35.83%` vs `System1_Only = 0.00%` (**`+29.17 pp`**, McNemar `40:5`, `p = 0.00010`, `7.98x` ID speedup `48.4 -> 6.1` evals) | **GO** |
+| **D4 (Raw-Text UNSAT Refusal)** | `DualBrain_WithSleep` `s_noise FAR = 1.67%` (`1/60`; `0/20` on seeds `101` and `202`) | **GO** |
+
+```bash
+# Run all 38 invariants (Stage 13 Dual-Process + Stages 7-12 BrainV2/V3/V3.5)
+python -m pytest tests/test_brain_dual_invariants.py tests/test_brain_v2_invariants.py -v
+
+# Reproduce full 3-seed Stage 13 Dual-Process raw-text benchmark (D1..D4)
+python -u runner_dual.py --budget 1200 --seeds 42,101,202 --out results/stage13_dual_process_scoreboard.json
+```
 
 ---
 
@@ -331,6 +353,12 @@ Note: `cand4_sleepgate` and `cand7_pathb_energy` raw `ood_unseen_ent` overall ac
 See [hypotheses.md](hypotheses.md) for the full v1 -> v2 calibration record, hypothesis verdicts, per-model keep/hold/eliminate calls, and the Stage-2 synthesis plan combining codebook-aligned predictive writes (`cand1` / `ctrl2`), sleep consolidation (`cand3`), and low-cost hollow-cavity erasure (`cand7`) alongside self-supervised day objectives and longer compute budgets.
 
 ## Repository Layout
+
+### Unified Dual-Process Brain (Stage 13)
+- [brain_dual/](brain_dual) - `raw_text_arena.py` (lexically disjoint raw-text prose renderer + numeric decoys + reversed passive routes), `grounder.py` (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder`), `dual_brain.py` (`System1Cortex`, `417`-param `MetacognitiveRouter`, `DualProcessBrain`)
+- [runner_dual.py](runner_dual.py) - Stage 13 `D1..D4` 3-seed end-to-end raw-text benchmark runner
+- [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py) - 5 anti-cheat & grounding invariants (zero regex/literals AST check, lexical disjointness, `O(1)` state, reversed passive + decoy immunity, counterfactual + CSP oracle roundtrip)
+- [STAGE13_DUAL_PROCESS_REPORT.md](STAGE13_DUAL_PROCESS_REPORT.md), [results/stage13_dual_process_scoreboard.json](results/stage13_dual_process_scoreboard.json) - Stage 13 report & verbatim JSON scoreboard
 
 ### Scalable `BrainV2` / `BrainV3` Package (Stages 7-12)
 - [brain_v2/](brain_v2) - `config.py` (iso-param `tier_s/m/l`), `kernels.py` (chunkwise WY GatedDeltaNet PyTorch/Triton + `return_err` + chunked CE), `layers.py` (`GatedDeltaNetLayer`, `SleepGatedDeltaNetLayer`, `ResidualSleepGatedDeltaNetLayer`, `SleepNeocortexModule`), `models.py` (`TransformerPP`, `HybridGatedDeltaNet`, `BrainV2SleepDeltaNet`, `BrainV3NativeSleepDeltaNet`, `BrainV35ResidualSleepDeltaNet`), `data.py` (`32k` BPE, disjoint 3-way-interference multi-token RULER)
