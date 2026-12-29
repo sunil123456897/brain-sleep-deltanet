@@ -9,6 +9,7 @@ V2_MODEL_KEYS: Tuple[str, ...] = (
     "v2_transformer_pp",
     "v2_gated_deltanet",
     "v2_brain_sleep_deltanet",
+    "v3_native_sleep_deltanet",
 )
 
 
@@ -48,6 +49,13 @@ class BrainV2Config:
     sleep_steps_train: int = 2
     sleep_steps_eval: int = 4
 
+    # BrainV3 native in-layer sleep hyperparameters (upper GatedDeltaNet layers).
+    v3_buf_seg: int = 256
+    v3_macro_seg: int = 512
+    v3_k_buf: int = 48
+    v3_n_extract: int = 24
+    v3_norm_cap_head: float = 6.0
+
     kernel_backend: str = "wy_pytorch"
 
     def __post_init__(self) -> None:
@@ -70,6 +78,7 @@ _TIER_SPECS = {
         "pinned_dff": {
             "v2_transformer_pp": 1088,
             "v2_gated_deltanet": 1024,
+            "v3_native_sleep_deltanet": 1024,
         },
     },
     "tier_m": {
@@ -80,7 +89,11 @@ _TIER_SPECS = {
         "ref_d_ff": 1408,
         "n_mem_heads": 6,
         "d_mem_head": 64,
-        "pinned_dff": {},
+        "pinned_dff": {
+            "v2_transformer_pp": 1600,
+            "v2_gated_deltanet": 1472,
+            "v3_native_sleep_deltanet": 1472,
+        },
     },
     "tier_l": {
         "d_model": 640,
@@ -114,7 +127,11 @@ def _estimate_params(cfg: BrainV2Config) -> int:
         n_swa = sum(1 for i in range(l_tot) if (i + 1) % 4 == 0)
         n_dn = l_tot - n_swa
         mix = n_swa * (4 * d * d) + n_dn * (5 * d * d + 6 * d + 2 * d * h + 3 * h)
-        if cfg.model_key == "v2_brain_sleep_deltanet":
+        if cfg.model_key == "v3_native_sleep_deltanet":
+            n_sleep_dn = sum(1 for i in range(l_tot) if (i + 1) % 4 != 0 and i >= l_tot // 2)
+            # sal_proj(d*h+h) + slow_mix_gate(d*h+h) + slow_out_norm(d_head) + 4 scalars
+            sleep = n_sleep_dn * (2 * (d * h + h) + cfg.d_head + 4)
+        elif cfg.model_key == "v2_brain_sleep_deltanet":
             hm = cfg.n_mem_heads
             dm = hm * cfg.d_mem_head
             e = cfg.n_experts

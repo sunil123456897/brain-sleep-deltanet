@@ -124,7 +124,7 @@ def test_chunked_ce_matches_dense_ce() -> None:
 @pytest.mark.parametrize("mk", V2_MODEL_KEYS)
 def test_strict_causality_all_v2_models(mk: str) -> None:
     torch.manual_seed(5)
-    model = build_v2_model(mk, tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64, n_mem_heads=2, d_mem_head=64, n_layers=4, d_ff=256, macro_seg=128, hip_seg=64, swa_window=64)
+    model = build_v2_model(mk, tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64, n_mem_heads=2, d_mem_head=64, n_layers=4, d_ff=256, macro_seg=128, hip_seg=64, v3_buf_seg=64, v3_macro_seg=128, swa_window=64)
     model.eval()
     x1 = torch.randint(4, 512, (2, 320))
     x2 = x1.clone()
@@ -139,7 +139,7 @@ def test_strict_causality_all_v2_models(mk: str) -> None:
 
 @pytest.mark.parametrize("mk", V2_MODEL_KEYS)
 def test_o1_vs_ol_state_bytes(mk: str) -> None:
-    model = build_v2_model(mk, tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64, n_mem_heads=2, d_mem_head=64, n_layers=4, d_ff=256, macro_seg=256, hip_seg=128, swa_window=128)
+    model = build_v2_model(mk, tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64, n_mem_heads=2, d_mem_head=64, n_layers=4, d_ff=256, macro_seg=256, hip_seg=128, v3_buf_seg=64, v3_macro_seg=128, swa_window=128)
     model.eval()
     sizes = []
     with torch.no_grad():
@@ -214,7 +214,7 @@ def test_iso_param_parity_and_cuda_bf16_grads() -> None:
         assert not bad, f"{mk} non-finite grads: {bad}"
         assert not dead, f"{mk} missing/zero grads: {dead}"
 
-        if mk == "v2_brain_sleep_deltanet":
+        if mk in ("v2_brain_sleep_deltanet", "v3_native_sleep_deltanet"):
             m.zero_grad(set_to_none=True)
             with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                 h2, aux2, _, _ = m.forward_hidden(x, commit_last=False)
@@ -244,13 +244,13 @@ def test_stage7b_baseline_checkpoints_compatible() -> None:
             m.load_state_dict(ck["state_dict"])
 
 
-@pytest.mark.parametrize("mk", ("v2_gated_deltanet", "v2_brain_sleep_deltanet"))
+@pytest.mark.parametrize("mk", ("v2_gated_deltanet", "v2_brain_sleep_deltanet", "v3_native_sleep_deltanet"))
 def test_tbptt_4x_chunk_streaming_parity(mk: str) -> None:
     torch.manual_seed(42)
     m = build_v2_model(
         mk, tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64,
         n_mem_heads=2, d_mem_head=64, n_layers=4, d_ff=256,
-        macro_seg=128, hip_seg=64, swa_window=64,
+        macro_seg=128, hip_seg=64, v3_buf_seg=64, v3_macro_seg=128, swa_window=64,
     )
     m.eval()
     x = torch.randint(4, 512, (2, 512))
@@ -306,6 +306,35 @@ def test_tbptt_4096_ruler_episodes_and_grads() -> None:
     assert not dead, f"TBPTT missing/zero grads: {dead}"
 
 
+def test_v3_native_sleep_homeostasis_and_error_drop() -> None:
+    from brain_v2.layers import SleepGatedDeltaNetLayer
+
+    torch.manual_seed(23)
+    m = build_v2_model(
+        "v3_native_sleep_deltanet", tier="tier_s", vocab_size=512, d_model=128, n_heads=2, d_head=64,
+        n_layers=4, d_ff=256, v3_buf_seg=64, v3_macro_seg=128, v3_norm_cap_head=6.0, swa_window=64,
+    )
+    m.eval()
+    x = torch.randint(4, 512, (2, 256))
+    with torch.no_grad():
+        _, _, st0, _ = m.forward_hidden(x, sleep_steps=0)
+        sleep_pairs = [(lyr, ls) for lyr, ls in zip(m.layers, st0.layers) if isinstance(lyr, SleepGatedDeltaNetLayer)]
+        assert len(sleep_pairs) >= 1
+        for _, ls in sleep_pairs:
+            assert float(ls.s_slow.abs().max().item()) == 0.0, "Expected s_slow == 0 identically when sleep_steps=0"
+
+        err0 = sum(float(lyr._weighted_residual_err(ls.s_slow, ls.buf_k, ls.buf_v, ls.buf_sal).item()) for lyr, ls in sleep_pairs) / len(sleep_pairs)
+        st_ad, info_ad = m.sleep_consolidate(st0, max_sleep_steps=8, tol=0.05, adaptive=True)
+        _, info_long = m.sleep_consolidate(st0, max_sleep_steps=16, adaptive=False)
+
+    assert 1 <= info_ad["steps_run"] <= 8
+    assert info_ad["max_head_norm"] <= 6.0 + 1e-4
+    assert info_long["max_head_norm"] <= 6.0 + 1e-4
+    assert info_long["err_trace"][-1] < 0.6 * err0, (
+        f"BrainV3 native sleep error dropped too little: err0={err0:.4f} -> end={info_long['err_trace'][-1]:.4f}"
+    )
+
+
 def test_v2_data_disjointness_and_multi_token() -> None:
     meta = verify_v2_disjointness()
     assert meta["min_needle_gap"] >= 512
@@ -322,3 +351,12 @@ def test_v2_data_disjointness_and_multi_token() -> None:
         min_gap = int(ep.gaps.min().item())
         assert mean_len >= 2.0, f"{name} mean span len {mean_len} < 2.0"
         assert min_gap >= V2_MIN_NEEDLE_GAP, f"{name} min gap {min_gap} < {V2_MIN_NEEDLE_GAP}"
+
+
+def test_tier_m_iso_param_parity() -> None:
+    keys = ("v2_transformer_pp", "v2_gated_deltanet", "v3_native_sleep_deltanet")
+    counts = {mk: count_trainable_params(build_v2_model(mk, tier="tier_m")) for mk in keys}
+    ref = counts["v2_gated_deltanet"]
+    for mk, cnt in counts.items():
+        rel = abs(cnt - ref) / ref
+        assert rel <= 0.005, f"tier_m iso-param drift for {mk}: {cnt:,} vs ref {ref:,} ({rel:.3%})"

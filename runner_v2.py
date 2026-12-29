@@ -43,6 +43,12 @@ def _peak_mb(device: torch.device) -> float:
     return torch.cuda.max_memory_allocated(device) / (1024.0 * 1024.0) if device.type == "cuda" else 0.0
 
 
+def _amp_dtype(device: torch.device) -> torch.dtype:
+    if device.type == "cuda" and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
+
+
 def _set_seed(seed: int) -> None:
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -67,14 +73,15 @@ def _cosine_lr(step: int, total_steps: int, base_lr: float, warmup: int) -> floa
 
 
 def bench_kernels(tier: str, device: torch.device) -> Dict[str, Any]:
-    print(f"=== BrainV2 Kernel & Throughput Benchmark (tier={tier}, device={device}) ===", flush=True)
-    report: Dict[str, Any] = {"tier": tier, "kernels": {}, "models": {}}
+    amp_dt = _amp_dtype(device)
+    print(f"=== BrainV2 Kernel & Throughput Benchmark (tier={tier}, device={device}, amp={amp_dt}) ===", flush=True)
+    report: Dict[str, Any] = {"tier": tier, "amp_dtype": str(amp_dt), "kernels": {}, "models": {}}
 
     # 1. Raw Gated DeltaNet kernel benchmark (B=4, H=5, L=1024, D=64)
     bsz, n_h, seq_l, d_k = 4, 5, 1024, 64
-    q = torch.randn(bsz, n_h, seq_l, d_k, device=device, dtype=torch.bfloat16, requires_grad=True)
-    k = torch.nn.functional.normalize(torch.randn(bsz, n_h, seq_l, d_k, device=device), dim=-1).to(torch.bfloat16).detach().requires_grad_(True)
-    v = torch.randn(bsz, n_h, seq_l, d_k, device=device, dtype=torch.bfloat16, requires_grad=True)
+    q = torch.randn(bsz, n_h, seq_l, d_k, device=device, dtype=amp_dt, requires_grad=True)
+    k = torch.nn.functional.normalize(torch.randn(bsz, n_h, seq_l, d_k, device=device), dim=-1).to(amp_dt).detach().requires_grad_(True)
+    v = torch.randn(bsz, n_h, seq_l, d_k, device=device, dtype=amp_dt, requires_grad=True)
     beta = (torch.sigmoid(torch.randn(bsz, n_h, seq_l, device=device)) * 1.5).detach().requires_grad_(True)
     g = (-torch.nn.functional.softplus(torch.randn(bsz, n_h, seq_l, device=device) - 2.0) * 0.2).detach().requires_grad_(True)
 
@@ -135,7 +142,7 @@ def bench_kernels(tier: str, device: torch.device) -> Dict[str, Any]:
 
             def _step():
                 model.zero_grad(set_to_none=True)
-                with torch.amp.autocast(device.type, dtype=torch.bfloat16):
+                with torch.amp.autocast(device.type, dtype=amp_dt, enabled=(device.type == "cuda")):
                     h, aux, st, _ = model.forward_hidden(inp, commit_last=False)
                     loss = chunked_cross_entropy(h, model.tok_emb.weight, tgt, ignore_index=V2_PAD_ID, chunk_tokens=1024) + aux
                 loss.backward()
@@ -183,11 +190,12 @@ def smoke_train(
 ) -> Dict[str, Any]:
     tok = load_or_build_v2_tokenizer()
     train_mm, train_filler = ensure_train_shards(tok)
+    amp_dt = _amp_dtype(device)
     l_stream = seq_len * tbptt_chunks
     eff_toks = micro_bsz * grad_accum * l_stream
     print(
         f"=== BrainV2 Smoke Train ({steps} steps, tbptt={tbptt_chunks}x{seq_len}={l_stream}, "
-        f"eff_bsz={micro_bsz*grad_accum}x{l_stream}={eff_toks:,} tok/step, backend={backend}) ===",
+        f"eff_bsz={micro_bsz*grad_accum}x{l_stream}={eff_toks:,} tok/step, backend={backend}, amp={amp_dt}) ===",
         flush=True,
     )
     out: Dict[str, Any] = {}
@@ -198,6 +206,7 @@ def smoke_train(
         opt = torch.optim.AdamW(
             model.parameters(), lr=6e-4, betas=(0.9, 0.95), weight_decay=0.05, fused=(device.type == "cuda")
         )
+        scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and amp_dt == torch.float16))
         rng = np.random.default_rng(1234)
         model.train()
         losses: List[float] = []
@@ -221,7 +230,7 @@ def smoke_train(
                     inp = inp_s[:, ci * seq_len : (ci + 1) * seq_len]
                     tgt = tgt_s[:, ci * seq_len : (ci + 1) * seq_len]
                     is_last = ci == tbptt_chunks - 1
-                    with torch.amp.autocast(device.type, dtype=torch.bfloat16):
+                    with torch.amp.autocast(device.type, dtype=amp_dt, enabled=(device.type == "cuda")):
                         h, aux, state, _ = model.forward_hidden(
                             inp, state=state, commit=(tbptt_chunks > 1 or True), commit_last=(not is_last)
                         )
@@ -229,13 +238,15 @@ def smoke_train(
                         loss = (ce + aux) / (grad_accum * tbptt_chunks)
                     if not torch.isfinite(loss):
                         raise RuntimeError(f"Non-finite loss for {mk} at step {s} chunk {ci}")
-                    loss.backward()
+                    scaler.scale(loss).backward()
                     step_loss += float(ce.item()) / (grad_accum * tbptt_chunks)
                     toks_done += int(inp.numel())
                     if not is_last:
                         state = model.detach_state(state)
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             losses.append(step_loss)
         torch.cuda.synchronize(device)
         dt = time.perf_counter() - (t0 if t0 is not None else time.perf_counter())
@@ -303,7 +314,7 @@ def _eval_prose_late(
         en = min(st + batch_size, n_tot)
         inp = inp_all[st:en].to(device)
         tgt = tgt_all[st:en, late_offset:].to(device)
-        with torch.amp.autocast(device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device.type, dtype=_amp_dtype(device), enabled=(device.type == "cuda")):
             h, _, _, _ = model.forward_hidden(inp, sleep_steps=sleep_steps)
             loss = chunked_cross_entropy(h[:, late_offset:, :], model.tok_emb.weight, tgt, ignore_index=V2_PAD_ID, chunk_tokens=1024)
         cnt = int((tgt != V2_PAD_ID).sum().item())
@@ -322,7 +333,7 @@ def _eval_prose_mem(model, split, device, *, batch_size=2, memory_enabled=False,
     for st in range(0, inp_all.shape[0], batch_size):
         en = min(st + batch_size, inp_all.shape[0])
         inp, tgt = inp_all[st:en].to(device), tgt_all[st:en].to(device)
-        with torch.amp.autocast(device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device.type, dtype=_amp_dtype(device), enabled=(device.type == "cuda")):
             h, _, _, _ = model.forward_hidden(inp, sleep_steps=sleep_steps, memory_enabled=memory_enabled)
             loss = chunked_cross_entropy(h, model.tok_emb.weight, tgt, ignore_index=V2_PAD_ID, chunk_tokens=1024)
         cnt = int((tgt != V2_PAD_ID).sum().item())
@@ -344,7 +355,7 @@ def _eval_ruler_mem(model, ep: V2RulerEpisode, device, *, batch_size=2, memory_e
     for st in range(0, n_tot, batch_size):
         en = min(st + batch_size, n_tot)
         inp, tgt = ep.inputs[st:en].to(device), ep.targets[st:en].to(device)
-        with torch.amp.autocast(device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device.type, dtype=_amp_dtype(device), enabled=(device.type == "cuda")):
             h, _, _, _ = model.forward_hidden(inp, sleep_steps=sleep_steps, memory_enabled=memory_enabled)
             for bi in range(en - st):
                 gi = st + bi
@@ -446,39 +457,55 @@ def _evaluate_model_full(
                 ("ruler_multitok_4096", splits["ruler_multitok_4096"].inputs[:8].to(device)),
                 ("ood_fw4096", splits["ood_fw4096"]["inputs"][:8].to(device)),
             ):
-                with torch.amp.autocast(device.type, dtype=torch.bfloat16):
+                with torch.amp.autocast(device.type, dtype=_amp_dtype(device), enabled=(device.type == "cuda")):
                     _, _, st0, _ = model.forward_hidden(src, sleep_steps=0)
                     _, _, st2, _ = model.forward_hidden(src, sleep_steps=2)
                     _, _, st8, _ = model.forward_hidden(src, sleep_steps=8)
                     st_ad, info_ad = model.sleep_consolidate(st0, max_sleep_steps=8, adaptive=True)
 
-                def _mnorm(t: torch.Tensor) -> float:
-                    return float(t.float().flatten(1).norm(dim=1).mean().item())
+                def _extract_slow_tensors(st_obj: Any) -> List[torch.Tensor]:
+                    if hasattr(st_obj, "sleep_mem"):
+                        return [st_obj.sleep_mem.m_neo]
+                    return [ls.s_slow for ls in st_obj.layers if hasattr(ls, "s_slow")]
 
-                def _max_hnorm(t: torch.Tensor) -> float:
-                    return float(t.float().flatten(-2).norm(dim=-1).max().item())
+                def _mnorm_list(ts: List[torch.Tensor]) -> float:
+                    return float(sum(t.float().flatten(1).norm(dim=1).mean().item() for t in ts))
 
-                counterfactual_ab[tag] = {
-                    "m_neo_norm_N0": round(_mnorm(st0.sleep_mem.m_neo), 4),
-                    "m_neo_norm_N2": round(_mnorm(st2.sleep_mem.m_neo), 4),
-                    "m_neo_norm_N8": round(_mnorm(st8.sleep_mem.m_neo), 4),
-                    "m_neo_norm_adaptive": round(_mnorm(st_ad.sleep_mem.m_neo), 4),
-                    "delta_N2_vs_N0": round(_mnorm(st2.sleep_mem.m_neo - st0.sleep_mem.m_neo), 4),
-                    "delta_N8_vs_N2": round(_mnorm(st8.sleep_mem.m_neo - st2.sleep_mem.m_neo), 4),
-                    "delta_adaptive_vs_N0": round(_mnorm(st_ad.sleep_mem.m_neo - st0.sleep_mem.m_neo), 4),
-                    "max_head_norm_N8": round(_max_hnorm(st8.sleep_mem.m_neo), 4),
-                    "max_head_norm_adaptive": round(_max_hnorm(st_ad.sleep_mem.m_neo), 4),
+                def _diff_norm_list(ts_a: List[torch.Tensor], ts_b: List[torch.Tensor]) -> float:
+                    return float(sum((a.float() - b.float()).flatten(1).norm(dim=1).mean().item() for a, b in zip(ts_a, ts_b)))
+
+                def _max_hnorm_list(ts: List[torch.Tensor]) -> float:
+                    return float(max(t.float().flatten(-2).norm(dim=-1).max().item() for t in ts))
+
+                t0_l = _extract_slow_tensors(st0)
+                t2_l = _extract_slow_tensors(st2)
+                t8_l = _extract_slow_tensors(st8)
+                tad_l = _extract_slow_tensors(st_ad)
+
+                entry_ab: Dict[str, Any] = {
+                    "s_slow_norm_N0": round(_mnorm_list(t0_l), 4),
+                    "s_slow_norm_N2": round(_mnorm_list(t2_l), 4),
+                    "s_slow_norm_N8": round(_mnorm_list(t8_l), 4),
+                    "s_slow_norm_adaptive": round(_mnorm_list(tad_l), 4),
+                    "delta_N2_vs_N0": round(_diff_norm_list(t2_l, t0_l), 4),
+                    "delta_N8_vs_N2": round(_diff_norm_list(t8_l, t2_l), 4),
+                    "delta_adaptive_vs_N0": round(_diff_norm_list(tad_l, t0_l), 4),
+                    "max_head_norm_N8": round(_max_hnorm_list(t8_l), 4),
+                    "max_head_norm_adaptive": round(_max_hnorm_list(tad_l), 4),
                     "adaptive_steps_run": info_ad["steps_run"],
                     "adaptive_err_trace": [round(x, 5) for x in info_ad["err_trace"]],
-                    "norm_cap_head": model.cfg.norm_cap_head,
+                    "norm_cap_head": getattr(model.cfg, "v3_norm_cap_head", model.cfg.norm_cap_head),
                 }
+                if hasattr(model, "get_last_mix_means"):
+                    entry_ab["in_layer_mix_means"] = model.get_last_mix_means()
+                counterfactual_ab[tag] = entry_ab
 
     mem_kb: Dict[str, float] = {}
     model.eval()
     with torch.no_grad():
         for ml in (512, 2048, 4096):
             x_m = torch.randint(4, model.cfg.vocab_size, (1, ml), device=device, dtype=torch.int64)
-            with torch.amp.autocast(device.type, dtype=torch.bfloat16):
+            with torch.amp.autocast(device.type, dtype=_amp_dtype(device), enabled=(device.type == "cuda")):
                 _, _, st_m, _ = model.forward_hidden(x_m)
             mem_kb[f"L{ml}"] = round(measure_state_bytes(st_m) / 1024.0, 2)
     return eval_res, sleep_sweep, counterfactual_ab, mem_kb
@@ -542,6 +569,7 @@ def train_and_eval(args: argparse.Namespace, device: torch.device) -> None:
     sb_path = out_dir / sb_name
     sb = json.loads(sb_path.read_text(encoding="utf-8")) if sb_path.exists() else {"tier": args.tier, "models": {}}
 
+    amp_dt = _amp_dtype(device)
     tbptt_chunks = max(1, int(args.tbptt_chunks))
     l_stream = args.seq_len * tbptt_chunks
 
@@ -552,6 +580,7 @@ def train_and_eval(args: argparse.Namespace, device: torch.device) -> None:
         opt = torch.optim.AdamW(
             model.parameters(), lr=args.lr, betas=(0.9, 0.95), weight_decay=0.05, fused=(device.type == "cuda")
         )
+        scaler = torch.amp.GradScaler("cuda", enabled=(device.type == "cuda" and amp_dt == torch.float16))
         rng = np.random.default_rng(args.seed + 777)
         toks_per_step = args.micro_bsz * args.grad_accum * l_stream
         total_steps = max(1, args.total_tokens // toks_per_step)
@@ -577,7 +606,7 @@ def train_and_eval(args: argparse.Namespace, device: torch.device) -> None:
                     inp = inp_s[:, ci * args.seq_len : (ci + 1) * args.seq_len]
                     tgt = tgt_s[:, ci * args.seq_len : (ci + 1) * args.seq_len]
                     is_last = ci == tbptt_chunks - 1
-                    with torch.amp.autocast(device.type, dtype=torch.bfloat16):
+                    with torch.amp.autocast(device.type, dtype=amp_dt, enabled=(device.type == "cuda")):
                         h, aux, state, _ = model.forward_hidden(
                             inp, state=state, commit=True, commit_last=(not is_last)
                         )
@@ -585,12 +614,14 @@ def train_and_eval(args: argparse.Namespace, device: torch.device) -> None:
                         loss = (ce + aux) / (args.grad_accum * tbptt_chunks)
                     if not torch.isfinite(loss):
                         raise RuntimeError(f"Non-finite loss for {mk} at step {step} chunk {ci}")
-                    loss.backward()
+                    scaler.scale(loss).backward()
                     step_ce += float(ce.item()) / (args.grad_accum * tbptt_chunks)
                     if not is_last:
                         state = model.detach_state(state)
+            scaler.unscale_(opt)
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            opt.step()
+            scaler.step(opt)
+            scaler.update()
             last_losses.append(step_ce)
             if len(last_losses) > 50:
                 last_losses.pop(0)
@@ -661,6 +692,11 @@ def main() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     if device.type == "cuda":
         torch.set_float32_matmul_precision("high")
+        props = torch.cuda.get_device_properties(device)
+        print(
+            f"[runner_v2] GPU: {props.name} ({props.total_memory / (1024**3):.1f} GB VRAM) | amp={_amp_dtype(device)}",
+            flush=True,
+        )
     if args.bench_kernels:
         res = bench_kernels(args.tier, device)
         _atomic_write_json(Path(args.out_dir) / f"v2_bench_{args.tier}.json", res)

@@ -13,6 +13,8 @@ from brain_v2.layers import (
     CausalAttentionLayer,
     GatedDeltaNetLayer,
     RMSNorm,
+    SleepDeltaNetState,
+    SleepGatedDeltaNetLayer,
     SleepMemoryState,
     SleepNeocortexModule,
     count_non_emb_params,
@@ -374,6 +376,160 @@ class BrainV2SleepDeltaNet(nn.Module):
         return h_all, total_aux, out_state, {"n_macro_sleeps": n_macro_sleeps}
 
 
+class BrainV3NativeSleepDeltaNet(nn.Module):
+    """BrainV3: zero-sidecar 3:1 hybrid with native in-layer SWS+REM sleep in upper DeltaNet layers."""
+
+    uses_full_context = False
+    supports_sleep = True
+
+    def __init__(self, cfg: BrainV2Config) -> None:
+        super().__init__()
+        self.cfg = cfg
+        self.name = cfg.model_key
+        self.tok_emb = nn.Embedding(cfg.vocab_size, cfg.d_model, padding_idx=cfg.pad_id)
+        layers: List[nn.Module] = []
+        for i in range(cfg.n_layers):
+            if (i + 1) % 4 == 0:
+                layers.append(
+                    CausalAttentionLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        window=cfg.swa_window,
+                        rope_theta=cfg.rope_theta,
+                    )
+                )
+            elif i >= cfg.n_layers // 2:
+                layers.append(
+                    SleepGatedDeltaNetLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        chunk_size=cfg.chunk_size,
+                        kernel_backend=cfg.kernel_backend,
+                        buf_seg=cfg.v3_buf_seg,
+                        macro_seg=cfg.v3_macro_seg,
+                        k_buf=cfg.v3_k_buf,
+                        n_extract=cfg.v3_n_extract,
+                        norm_cap_head=cfg.v3_norm_cap_head,
+                        sleep_tol=cfg.sleep_tol,
+                    )
+                )
+            else:
+                layers.append(
+                    GatedDeltaNetLayer(
+                        d_model=cfg.d_model,
+                        n_heads=cfg.n_heads,
+                        d_head=cfg.d_head,
+                        d_ff=cfg.d_ff,
+                        chunk_size=cfg.chunk_size,
+                        kernel_backend=cfg.kernel_backend,
+                    )
+                )
+        self.layers = nn.ModuleList(layers)
+        self.out_norm = RMSNorm(cfg.d_model)
+        self.apply(_init_weights)
+        for lyr in self.layers:
+            if isinstance(lyr, GatedDeltaNetLayer):
+                nn.init.constant_(lyr.a_proj.bias, -2.0)
+                nn.init.constant_(lyr.b_proj.bias, -0.5)
+            elif isinstance(lyr, SleepGatedDeltaNetLayer):
+                nn.init.constant_(lyr.a_proj.bias, -1.2)
+                nn.init.constant_(lyr.b_proj.bias, -0.5)
+                nn.init.constant_(lyr.sal_proj.bias, -0.5)
+                nn.init.zeros_(lyr.slow_mix_gate.bias)
+        nn.init.normal_(self.tok_emb.weight, mean=0.0, std=cfg.d_model ** -0.5)
+        with torch.no_grad():
+            self.tok_emb.weight[cfg.pad_id].zero_()
+
+    def init_state(self, batch_size: int, device: torch.device, dtype: torch.dtype = torch.bfloat16) -> BackboneState:
+        return BackboneState(layers=[lyr.init_state(batch_size, device, dtype) for lyr in self.layers])
+
+    def detach_state(self, state: Optional[BackboneState]) -> Optional[BackboneState]:
+        return detach_state(state)
+
+    def get_last_mix_means(self) -> List[float]:
+        return [
+            round(float(lyr._last_mix_mean), 4)
+            for lyr in self.layers
+            if isinstance(lyr, SleepGatedDeltaNetLayer) and lyr._last_mix_mean is not None
+        ]
+
+    def sleep_consolidate(
+        self,
+        state: BackboneState,
+        *,
+        max_sleep_steps: int = 8,
+        tol: Optional[float] = None,
+        adaptive: bool = True,
+    ) -> Tuple[BackboneState, Dict[str, Any]]:
+        new_layers = []
+        steps_list: List[int] = []
+        err_traces: List[List[float]] = []
+        max_h_all = 0.0
+        for lyr, st in zip(self.layers, state.layers):
+            if isinstance(lyr, SleepGatedDeltaNetLayer):
+                nst, info = lyr.sleep_consolidate_layer(
+                    st, max_sleep_steps=max_sleep_steps, tol=tol, adaptive=adaptive
+                )
+                new_layers.append(nst)
+                steps_list.append(info["steps_run"])
+                err_traces.append(info["err_trace"])
+                max_h_all = max(max_h_all, info["max_head_norm"])
+            else:
+                new_layers.append(st)
+
+        max_len = max((len(t) for t in err_traces), default=0)
+        mean_trace = [
+            float(sum(t[i] for t in err_traces if i < len(t)) / sum(1 for t in err_traces if i < len(t)))
+            for i in range(max_len)
+        ]
+        return BackboneState(layers=new_layers), {
+            "steps_run": max(steps_list, default=0),
+            "per_layer_steps": steps_list,
+            "err_trace": mean_trace,
+            "max_head_norm": max_h_all,
+        }
+
+    def forward_hidden(
+        self,
+        tokens: torch.Tensor,
+        state: Optional[BackboneState] = None,
+        *,
+        commit: bool = True,
+        commit_last: bool = True,
+        sleep_steps: Optional[int] = None,
+        memory_enabled: bool = True,
+    ) -> Tuple[torch.Tensor, torch.Tensor, BackboneState, Dict[str, Any]]:
+        bsz, _ = tokens.shape
+        n_sleep = self.cfg.sleep_steps_train if sleep_steps is None else max(int(sleep_steps), 0)
+        pad_mask = tokens == self.cfg.pad_id
+        if not pad_mask.any():
+            pad_mask = None
+        h = self.tok_emb(tokens)
+        layer_states = [None] * len(self.layers) if state is None else state.layers
+        new_states = []
+        for lyr, st in zip(self.layers, layer_states):
+            if isinstance(lyr, SleepGatedDeltaNetLayer):
+                h, nst = lyr(
+                    h, state=st, pad_mask=pad_mask,
+                    commit=commit, commit_last=commit_last,
+                    sleep_steps=n_sleep, memory_enabled=memory_enabled,
+                )
+            else:
+                h, nst = lyr(h, state=st, pad_mask=pad_mask)
+            new_states.append(nst)
+
+        h = self.out_norm(h)
+        aux = h.new_zeros((), dtype=torch.float32)
+        out_state = BackboneState(layers=new_states) if commit else (
+            state if state is not None else self.init_state(bsz, tokens.device, h.dtype)
+        )
+        return h, aux, out_state, {}
+
+
 def build_v2_model(
     model_key: str,
     tier: str = "tier_s",
@@ -386,6 +542,8 @@ def build_v2_model(
         return HybridGatedDeltaNet(cfg)
     if model_key == "v2_brain_sleep_deltanet":
         return BrainV2SleepDeltaNet(cfg)
+    if model_key == "v3_native_sleep_deltanet":
+        return BrainV3NativeSleepDeltaNet(cfg)
     raise ValueError(f"Unknown model_key {model_key!r}")
 
 
@@ -396,6 +554,7 @@ __all__ = [
     "TransformerPP",
     "HybridGatedDeltaNet",
     "BrainV2SleepDeltaNet",
+    "BrainV3NativeSleepDeltaNet",
     "build_v2_model",
     "count_trainable_params",
     "count_non_emb_params",

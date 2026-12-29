@@ -345,6 +345,369 @@ class GatedDeltaNetLayer(nn.Module):
         return x, DeltaNetState(s=s_new, conv_state=new_conv_state)
 
 
+@dataclass
+class SleepDeltaNetState:
+    """Strictly O(1)-in-L and O(1)-in-V native in-layer dual-timescale state for BrainV3."""
+
+    s_fast: torch.Tensor       # [B, H, d_k, d_v] FP32
+    conv_state: torch.Tensor   # [B, D, 3]
+    s_slow: torch.Tensor       # [B, H, d_k, d_v] FP32
+    buf_k: torch.Tensor        # [B, K_buf, H, d_k] FP32
+    buf_v: torch.Tensor        # [B, K_buf, H, d_v] FP32 (unit norm per head)
+    buf_sal: torch.Tensor      # [B, K_buf, H] FP32
+    tokens_since_sleep: int
+    has_slow_written: bool
+
+
+class SleepGatedDeltaNetLayer(nn.Module):
+    """BrainV3 native dual-timescale GatedDeltaNet layer with in-layer SWS+REM sleep.
+
+    Replaces the external 1-layer sidecar with a slow consolidated matrix S_slow directly inside
+    the layer, sharing q, k, v, conv, g_out, o_proj, and SwiGLU. S_fast runs in 1 parallel WY pass
+    over the full sequence L; S_slow consolidates salient unit-norm (k, v) traces every macro_seg
+    tokens via Gershgorin-preconditioned SWS+REM cycles under a per-head SHY Frobenius cap.
+    """
+
+    def __init__(
+        self,
+        d_model: int,
+        n_heads: int,
+        d_head: int,
+        d_ff: int,
+        chunk_size: int = 64,
+        kernel_backend: str = "wy_pytorch",
+        conv_kernel: int = 4,
+        buf_seg: int = 256,
+        macro_seg: int = 512,
+        k_buf: int = 48,
+        n_extract: int = 24,
+        norm_cap_head: float = 6.0,
+        sleep_tol: float = 0.05,
+    ) -> None:
+        super().__init__()
+        self.d_model = d_model
+        self.n_heads = n_heads
+        self.d_head = d_head
+        self.chunk_size = chunk_size
+        self.kernel_backend = kernel_backend
+        self.conv_kernel = conv_kernel
+        self.buf_seg = min(buf_seg, macro_seg)
+        self.macro_seg = macro_seg
+        self.k_buf = k_buf
+        self.n_extract = n_extract
+        self.norm_cap_head = float(norm_cap_head)
+        self.sleep_tol = float(sleep_tol)
+
+        self.norm1 = RMSNorm(d_model)
+        self.q_proj = nn.Linear(d_model, d_model, bias=False)
+        self.k_proj = nn.Linear(d_model, d_model, bias=False)
+        self.v_proj = nn.Linear(d_model, d_model, bias=False)
+        self.g_out_proj = nn.Linear(d_model, d_model, bias=False)
+        self.o_proj = nn.Linear(d_model, d_model, bias=False)
+
+        self.conv = nn.Conv1d(
+            d_model, d_model, kernel_size=conv_kernel, groups=d_model, bias=True, padding=0
+        )
+        # Slightly faster working-memory decay for S_fast so S_slow owns long-term consolidation.
+        self.a_proj = nn.Linear(d_model, n_heads, bias=True)
+        self.b_proj = nn.Linear(d_model, n_heads, bias=True)
+        self.A_log = nn.Parameter(torch.linspace(-1.8, -0.2, n_heads, dtype=torch.float32))
+        nn.init.constant_(self.a_proj.bias, -1.2)
+        nn.init.constant_(self.b_proj.bias, -0.5)
+
+        self.out_norm = RMSNorm(d_head)
+        self.slow_out_norm = RMSNorm(d_head)
+        self.norm2 = RMSNorm(d_model)
+        self.ffn = SwiGLU(d_model, d_ff)
+
+        # Tiny native sleep parameters (~3.2k params/layer at d_model=320, n_heads=5).
+        self.sal_proj = nn.Linear(d_model, n_heads, bias=True)
+        self.slow_mix_gate = nn.Linear(d_model, n_heads, bias=True)
+        nn.init.constant_(self.sal_proj.bias, -0.5)
+        nn.init.zeros_(self.slow_mix_gate.bias)
+
+        self.slow_decay_logit = nn.Parameter(torch.tensor(-5.0, dtype=torch.float32))
+        self.buf_decay_logit = nn.Parameter(torch.tensor(1.5, dtype=torch.float32))
+        self.lr_sws_raw = nn.Parameter(torch.tensor(0.8, dtype=torch.float32))
+        self.lr_rem_raw = nn.Parameter(torch.tensor(0.4, dtype=torch.float32))
+
+        # Telemetry buffer (non-persistent, updated in eval mode when measuring mix share).
+        self._last_mix_mean: Optional[float] = None
+
+    def init_state(self, batch_size: int, device: torch.device, dtype: torch.dtype) -> SleepDeltaNetState:
+        return SleepDeltaNetState(
+            s_fast=torch.zeros((batch_size, self.n_heads, self.d_head, self.d_head), device=device, dtype=torch.float32),
+            conv_state=torch.zeros((batch_size, self.d_model, self.conv_kernel - 1), device=device, dtype=dtype),
+            s_slow=torch.zeros((batch_size, self.n_heads, self.d_head, self.d_head), device=device, dtype=torch.float32),
+            buf_k=torch.zeros((batch_size, self.k_buf, self.n_heads, self.d_head), device=device, dtype=torch.float32),
+            buf_v=torch.zeros((batch_size, self.k_buf, self.n_heads, self.d_head), device=device, dtype=torch.float32),
+            buf_sal=torch.zeros((batch_size, self.k_buf, self.n_heads), device=device, dtype=torch.float32),
+            tokens_since_sleep=0,
+            has_slow_written=False,
+        )
+
+    def _apply_shy_cap(self, s_slow: torch.Tensor) -> torch.Tensor:
+        h_norm = s_slow.flatten(-2).norm(dim=-1, keepdim=False)  # [B, H]
+        scale = (self.norm_cap_head / h_norm.clamp_min(self.norm_cap_head)).unsqueeze(-1).unsqueeze(-1)
+        return s_slow * scale
+
+    def _gershgorin_write(
+        self,
+        s_slow: torch.Tensor,
+        kh: torch.Tensor,
+        vh: torch.Tensor,
+        sal: torch.Tensor,
+        gram_h: torch.Tensor,
+        lr_eff: torch.Tensor,
+    ) -> Tuple[torch.Tensor, torch.Tensor]:
+        pred = torch.einsum("bkhd,bhdc->bkhc", kh, s_slow)
+        err = (vh - pred) * sal.unsqueeze(-1)
+        g_row = (gram_h * sal.permute(0, 2, 1).unsqueeze(2)).sum(dim=-1).clamp_min(1.0)  # [B, H, K]
+        err_scaled = err / g_row.transpose(1, 2).unsqueeze(-1)
+        delta = torch.einsum("bkhd,bkhc->bhdc", kh, err_scaled)
+        return self._apply_shy_cap(s_slow + lr_eff * delta), pred
+
+    def _weighted_residual_err(
+        self,
+        s_slow: torch.Tensor,
+        buf_k: torch.Tensor,
+        buf_v: torch.Tensor,
+        buf_sal: torch.Tensor,
+    ) -> torch.Tensor:
+        pred = torch.einsum("bkhd,bhdc->bkhc", buf_k, s_slow)
+        sq = (buf_v - pred).pow(2).sum(dim=-1)  # [B, K, H]
+        denom = buf_sal.sum(dim=1).clamp_min(1e-6)  # [B, H]
+        return ((sq * buf_sal).sum(dim=1) / denom).mean()
+
+    def _sleep_core(
+        self,
+        s_slow_in: torch.Tensor,
+        buf_k: torch.Tensor,
+        buf_v: torch.Tensor,
+        buf_sal: torch.Tensor,
+        *,
+        n_sleep: int,
+    ) -> torch.Tensor:
+        with torch.amp.autocast(s_slow_in.device.type, enabled=False):
+            s_slow = s_slow_in.float()
+            slow_decay = torch.sigmoid(self.slow_decay_logit.float()) * 0.05
+            lr_sws = torch.sigmoid(self.lr_sws_raw.float()) * 1.1
+            lr_rem = torch.sigmoid(self.lr_rem_raw.float()) * 1.1
+            gram_all = torch.einsum("bihd,bjhd->bhij", buf_k, buf_k).abs()
+            k_rem = max(1, self.k_buf // 2)
+
+            for _ in range(n_sleep):
+                s_slow = (1.0 - slow_decay) * s_slow
+                s_slow, pred = self._gershgorin_write(s_slow, buf_k, buf_v, buf_sal, gram_all, lr_sws)
+
+                err_norm = (pred - buf_v).norm(dim=-1) * buf_sal  # [B, K, H]
+                rem_idx = torch.topk(err_norm.mean(dim=-1), k=k_rem, dim=1).indices
+                idx_kv = rem_idx[:, :, None, None].expand(-1, -1, self.n_heads, self.d_head)
+                idx_s = rem_idx[:, :, None].expand(-1, -1, self.n_heads)
+                rem_k = buf_k.gather(1, idx_kv)
+                rem_v = buf_v.gather(1, idx_kv)
+                rem_sal = buf_sal.gather(1, idx_s)
+                gram_rem = torch.einsum("bihd,bjhd->bhij", rem_k, rem_k).abs()
+                s_slow, _ = self._gershgorin_write(s_slow, rem_k, rem_v, rem_sal, gram_rem, lr_rem)
+        return s_slow
+
+    def sleep_consolidate_layer(
+        self,
+        state: SleepDeltaNetState,
+        *,
+        max_sleep_steps: int = 8,
+        tol: Optional[float] = None,
+        adaptive: bool = True,
+    ) -> Tuple[SleepDeltaNetState, Dict[str, Any]]:
+        max_s = max(int(max_sleep_steps), 0)
+        eff_tol = self.sleep_tol if tol is None else float(tol)
+        if max_s == 0:
+            max_h = float(state.s_slow.float().flatten(-2).norm(dim=-1).max().item())
+            return state, {"steps_run": 0, "err_trace": [], "max_head_norm": max_h}
+
+        s_slow = state.s_slow.detach().float()
+        buf_k = state.buf_k.detach().float()
+        buf_v = state.buf_v.detach().float()
+        buf_sal = state.buf_sal.detach().float()
+        err_trace: list[float] = []
+        steps_run = 0
+        with torch.no_grad():
+            for s in range(max_s):
+                s_slow = self._sleep_core(s_slow, buf_k, buf_v, buf_sal, n_sleep=1)
+                steps_run = s + 1
+                ev = float(self._weighted_residual_err(s_slow, buf_k, buf_v, buf_sal).item())
+                err_trace.append(ev)
+                if adaptive and s >= 1:
+                    prev_e = err_trace[-2]
+                    if (prev_e - ev) / (prev_e + 1e-6) < eff_tol:
+                        break
+        max_h = float(s_slow.flatten(-2).norm(dim=-1).max().item())
+        new_state = SleepDeltaNetState(
+            s_fast=state.s_fast.clone(),
+            conv_state=state.conv_state.clone(),
+            s_slow=s_slow,
+            buf_k=state.buf_k.clone(),
+            buf_v=state.buf_v.clone(),
+            buf_sal=state.buf_sal.clone(),
+            tokens_since_sleep=0,
+            has_slow_written=True,
+        )
+        return new_state, {"steps_run": steps_run, "err_trace": err_trace, "max_head_norm": max_h}
+
+    def forward(
+        self,
+        x: torch.Tensor,
+        state: Optional[SleepDeltaNetState] = None,
+        pad_mask: Optional[torch.Tensor] = None,
+        *,
+        commit: bool = True,
+        commit_last: bool = True,
+        sleep_steps: int = 2,
+        memory_enabled: bool = True,
+    ) -> Tuple[torch.Tensor, SleepDeltaNetState]:
+        bsz, seq_len, _ = x.shape
+        h = self.norm1(x)
+        ht = h.transpose(1, 2)
+        if state is None:
+            conv_prev = ht.new_zeros((bsz, self.d_model, self.conv_kernel - 1))
+            s_fast_init = None
+            s_slow = x.new_zeros((bsz, self.n_heads, self.d_head, self.d_head), dtype=torch.float32)
+            buf_k = x.new_zeros((bsz, self.k_buf, self.n_heads, self.d_head), dtype=torch.float32)
+            buf_v = x.new_zeros((bsz, self.k_buf, self.n_heads, self.d_head), dtype=torch.float32)
+            buf_sal = x.new_zeros((bsz, self.k_buf, self.n_heads), dtype=torch.float32)
+            toks_since = 0
+            slow_populated = False
+        else:
+            conv_prev = state.conv_state.to(ht.dtype)
+            s_fast_init = state.s_fast
+            s_slow = state.s_slow.float()
+            buf_k = state.buf_k.float()
+            buf_v = state.buf_v.float()
+            buf_sal = state.buf_sal.float()
+            toks_since = state.tokens_since_sleep
+            slow_populated = bool(state.has_slow_written)
+
+        conv_in = torch.cat((conv_prev, ht), dim=2)
+        x_c = F.silu(self.conv(conv_in)).transpose(1, 2)
+        new_conv_state = conv_in[:, :, -(self.conv_kernel - 1) :].detach()
+
+        q_raw = self.q_proj(x_c).view(bsz, seq_len, self.n_heads, self.d_head).transpose(1, 2)
+        k_raw = self.k_proj(x_c).view(bsz, seq_len, self.n_heads, self.d_head).transpose(1, 2)
+        v_raw = F.silu(self.v_proj(x_c)).view(bsz, seq_len, self.n_heads, self.d_head).transpose(1, 2)
+
+        q = F.normalize(q_raw.float(), dim=-1, eps=1e-6)
+        k = F.normalize(k_raw.float(), dim=-1, eps=1e-6)
+        v = v_raw.float()
+        v_unit = F.normalize(v, dim=-1, eps=1e-6)  # [B, H, L, d_v]
+
+        g = (-F.softplus(self.a_proj(x_c).float()) * torch.exp(self.A_log.float())).transpose(1, 2)
+        beta = (2.0 * torch.sigmoid(self.b_proj(x_c).float())).transpose(1, 2)
+        if pad_mask is not None:
+            pm = pad_mask.unsqueeze(1)
+            g = g.masked_fill(pm, 0.0)
+            beta = beta.masked_fill(pm, 0.0)
+
+        # 1. Full-sequence parallel WY pass for fast working memory S_fast.
+        o_fast, s_fast_new = chunk_gated_deltanet_wy(
+            q, k, v, beta, g,
+            initial_state=s_fast_init,
+            chunk_size=self.chunk_size,
+            backend=self.kernel_backend,
+        )
+        o_fast_norm = self.out_norm(o_fast.to(x.dtype))  # [B, H, L, d_head]
+
+        sal_all = torch.sigmoid(self.sal_proj(x_c).float())  # [B, L, H]
+        if pad_mask is not None:
+            sal_all = sal_all.masked_fill(pad_mask.unsqueeze(-1), 0.0)
+        mix_logits_all = self.slow_mix_gate(x_c).float().transpose(1, 2).unsqueeze(-1)  # [B, H, L, 1]
+
+        # 2. Lightweight macro-segment read/consolidate loop for native slow memory S_slow.
+        o_chunks: list[torch.Tensor] = []
+        mix_vals: list[float] = []
+        n_sleep = max(int(sleep_steps), 0)
+        k_t = k.transpose(1, 2)      # [B, L, H, d_k]
+        v_unit_t = v_unit.transpose(1, 2)  # [B, L, H, d_v]
+
+        for start in range(0, seq_len, self.buf_seg):
+            end = min(start + self.buf_seg, seq_len)
+            cur_len = end - start
+            o_f_c = o_fast_norm[:, :, start:end]
+
+            if memory_enabled and slow_populated:
+                with torch.amp.autocast(x.device.type, enabled=False):
+                    o_s_c = torch.einsum("bhld,bhdc->bhlc", q[:, :, start:end], s_slow.float())
+                    o_s_norm = self.slow_out_norm(o_s_c.to(x.dtype)).float()
+                    s_norm_h = s_slow.float().flatten(-2).norm(dim=-1)  # [B, H]
+                    has_slow = torch.tanh(s_norm_h * 0.5)[:, :, None, None]
+                    mix_c = torch.sigmoid(mix_logits_all[:, :, start:end]) * has_slow
+                    o_blend_c = ((1.0 - mix_c) * o_f_c.float() + mix_c * o_s_norm).to(x.dtype)
+                    if not self.training:
+                        mix_vals.append(float(mix_c.mean().item()))
+            else:
+                o_blend_c = o_f_c
+            o_chunks.append(o_blend_c)
+
+            is_last_seg = end >= seq_len
+            if commit and (commit_last or not is_last_seg):
+                with torch.amp.autocast(x.device.type, enabled=False):
+                    sal_c = sal_all[:, start:end]  # [B, cur_len, H]
+                    k_ext = min(self.n_extract, cur_len)
+                    top_idx = torch.topk(sal_c.mean(dim=-1), k=k_ext, dim=1).indices
+                    idx_kv = top_idx[:, :, None, None].expand(-1, -1, self.n_heads, self.d_head)
+                    idx_s = top_idx[:, :, None].expand(-1, -1, self.n_heads)
+                    cand_k = k_t[:, start:end].gather(1, idx_kv)
+                    cand_v = v_unit_t[:, start:end].gather(1, idx_kv)
+                    cand_sal = sal_c.gather(1, idx_s)
+
+                    buf_decay = torch.sigmoid(self.buf_decay_logit.float())
+                    pool_k = torch.cat((buf_k, cand_k), dim=1)
+                    pool_v = torch.cat((buf_v, cand_v), dim=1)
+                    pool_sal = torch.cat((buf_sal * buf_decay, cand_sal), dim=1)
+                    keep_idx = torch.topk(pool_sal.mean(dim=-1), k=self.k_buf, dim=1).indices
+                    idx_kkv = keep_idx[:, :, None, None].expand(-1, -1, self.n_heads, self.d_head)
+                    idx_ks = keep_idx[:, :, None].expand(-1, -1, self.n_heads)
+                    buf_k = pool_k.gather(1, idx_kkv)
+                    buf_v = pool_v.gather(1, idx_kkv)
+                    buf_sal = pool_sal.gather(1, idx_ks)
+
+                    toks_since += cur_len
+                    if toks_since >= self.macro_seg:
+                        if n_sleep > 0:
+                            if self.training and torch.is_grad_enabled():
+                                def _sleep_fn(*args: torch.Tensor):
+                                    return self._sleep_core(*args, n_sleep=n_sleep)
+
+                                s_slow = checkpoint(_sleep_fn, s_slow, buf_k, buf_v, buf_sal, use_reentrant=False)
+                            else:
+                                s_slow = self._sleep_core(s_slow, buf_k, buf_v, buf_sal, n_sleep=n_sleep)
+                            slow_populated = True
+                        toks_since = 0
+
+        if not self.training:
+            self._last_mix_mean = (sum(mix_vals) / len(mix_vals)) if mix_vals else 0.0
+
+        o_all = torch.cat(o_chunks, dim=2) if len(o_chunks) > 1 else o_chunks[0]
+        o_flat = o_all.transpose(1, 2).contiguous().view(bsz, seq_len, self.d_model)
+        o_gated = o_flat * torch.sigmoid(self.g_out_proj(h))
+        x = x + self.o_proj(o_gated)
+        x = x + self.ffn(self.norm2(x))
+
+        if commit:
+            new_state = SleepDeltaNetState(
+                s_fast=s_fast_new,
+                conv_state=new_conv_state,
+                s_slow=s_slow,
+                buf_k=buf_k,
+                buf_v=buf_v,
+                buf_sal=buf_sal,
+                tokens_since_sleep=toks_since,
+                has_slow_written=slow_populated,
+            )
+        else:
+            new_state = state if state is not None else self.init_state(bsz, x.device, x.dtype)
+        return x, new_state
+
+
 class SparseDGRouter(nn.Module):
     """Frozen orthogonal sparse Dentate Gyrus expansion + trainable top-2 pattern-separation gate."""
 

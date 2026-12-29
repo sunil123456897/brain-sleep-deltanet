@@ -20,10 +20,19 @@ from pathlib import Path
 from typing import Any, Dict, List, Sequence, Tuple
 
 import numpy as np
-import pyarrow.parquet as pq
+try:
+    import pyarrow.parquet as pq
+except ImportError:
+    pq = None  # type: ignore[assignment]
 import torch
 import torch.nn.functional as F
 from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
+
+
+def _auto_amp_dtype(device: torch.device) -> torch.dtype:
+    if device.type == "cuda" and torch.cuda.is_bf16_supported():
+        return torch.bfloat16
+    return torch.float16
 
 V2_PAD_ID = 0
 V2_BOS_ID = 1
@@ -223,6 +232,13 @@ def _encode_to_bin(tok: Tokenizer, pf: pq.ParquetFile, rg_start: int, rg_end: in
 
 
 def ensure_train_shards(tok: Tokenizer, *, force_rebuild: bool = False) -> Tuple[np.memmap, np.ndarray]:
+    if not force_rebuild and V2_TRAIN_BIN_PATH.exists() and V2_TRAIN_FILLER_PATH.exists():
+        train_mm = np.memmap(V2_TRAIN_BIN_PATH, dtype=np.uint16, mode="r")
+        filler = np.fromfile(V2_TRAIN_FILLER_PATH, dtype=np.uint16)
+        return train_mm, filler
+
+    if pq is None:
+        raise ImportError("pyarrow is required to rebuild train shards from raw parquet files")
     fw_path, _ = _locate_parquets()
     pf = pq.ParquetFile(fw_path)
     if force_rebuild or not V2_TRAIN_BIN_PATH.exists():
@@ -611,7 +627,7 @@ def evaluate_v2_prose_split(
         en = min(st + batch_size, n_tot)
         inp = inp_all[st:en].to(device)
         tgt = tgt_all[st:en].to(device)
-        with torch.amp.autocast(device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device.type, dtype=_auto_amp_dtype(device), enabled=(device.type == "cuda")):
             h, _, _, _ = model.forward_hidden(inp, sleep_steps=sleep_steps)
             loss = chunked_cross_entropy(h, model.tok_emb.weight, tgt, ignore_index=V2_PAD_ID, chunk_tokens=1024)
         cnt = int((tgt != V2_PAD_ID).sum().item())
@@ -643,7 +659,7 @@ def evaluate_v2_ruler_split(
         en = min(st + batch_size, n_tot)
         inp = ep.inputs[st:en].to(device)
         tgt = ep.targets[st:en].to(device)
-        with torch.amp.autocast(device.type, dtype=torch.bfloat16, enabled=(device.type == "cuda")):
+        with torch.amp.autocast(device.type, dtype=_auto_amp_dtype(device), enabled=(device.type == "cuda")):
             h, _, _, _ = model.forward_hidden(inp, sleep_steps=sleep_steps)
             for bi in range(en - st):
                 gi = st + bi
