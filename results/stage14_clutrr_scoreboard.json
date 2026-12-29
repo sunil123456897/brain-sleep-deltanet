@@ -1,0 +1,300 @@
+{
+  "stage": "Stage 14: External Academic Benchmark Stress-Test (tasksource/clutrr, k=2..4 -> OOD k=5..10)",
+  "updated_at": "2026-12-29T19:19:03.021933+00:00",
+  "total_sec": 2922.7,
+  "vram": {
+    "dual_brain_peak_nvidia_smi_mb": 3432.0,
+    "qwen3b_peak_nvidia_smi_mb": 2693.0,
+    "peak_allocated_mb": 4582.7
+  },
+  "verdicts": {
+    "E1_external_routing": "GO",
+    "E2_ood_depth_sleep_vs_nosleep": "KILL",
+    "E3_ood_depth_vs_qwen3b": "GO",
+    "E4_unsolvable_refusal": "GO"
+  },
+  "phase1_external_router": {
+    "fit": {
+      "train_loss": 0.1592,
+      "train_acc": 0.9688,
+      "n_params": 417
+    },
+    "ood_fw4096_to_sys1_acc": 1.0,
+    "ood_lambada_to_sys1_acc": 0.9375,
+    "ood_adv_lambada_q_to_sys1_acc": 0.875,
+    "ood_fw_fpr": 0.0,
+    "ood_prose_fpr": 0.0312,
+    "clutrr_ood_k5_10_to_sys2_acc": 0.9818,
+    "clutrr_all_1048_to_sys2_acc": 0.9656,
+    "overall_ood_routing_acc": 0.9609,
+    "sys1_o1_state_kb": {
+      "L512": 1142.5,
+      "L2048": 1142.5,
+      "L4096": 1142.5
+    },
+    "sys1_smi_mb": 1094.0
+  },
+  "phase2_3seed_clutrr_tournament": {
+    "seeds": [
+      42,
+      101,
+      202
+    ],
+    "n_test_total": 1048,
+    "n_test_id_k2_4": 222,
+    "n_test_ood_k5_10": 826,
+    "n_paired_ood_3seed": 2478,
+    "DualBrain_NoSleep_id_acc": 0.8228,
+    "DualBrain_NoSleep_ood_acc": 0.2002,
+    "DualBrain_WithSleep_id_acc": 0.6366,
+    "DualBrain_WithSleep_ood_acc": 0.4754,
+    "gain_vs_nosleep_pp": 27.52,
+    "mcnemar_vs_nosleep": "910:228",
+    "p_vs_nosleep": 0.0001,
+    "e4_unsolvable_far": 0.01,
+    "e4_unsolvable_counts": "3/300",
+    "per_seed": {
+      "42": {
+        "DualBrain_NoSleep": {
+          "id_k2_4_acc_e2e": 0.8333,
+          "ood_k5_10_acc_e2e": 0.1889,
+          "raw_id_k2_4_acc": 0.9234,
+          "raw_ood_k5_10_acc": 0.1901,
+          "by_hop_raw": {
+            "2": 1.0,
+            "3": 0.9439,
+            "4": 0.8571,
+            "5": 0.2486,
+            "6": 0.1524,
+            "7": 0.2452,
+            "8": 0.1407,
+            "9": 0.1774,
+            "10": 0.1311
+          },
+          "train_sec": 66.7
+        },
+        "DualBrain_WithSleep": {
+          "id_k2_4_acc_e2e": 0.6892,
+          "ood_k5_10_acc_e2e": 0.5048,
+          "raw_id_k2_4_acc": 0.7613,
+          "raw_ood_k5_10_acc": 0.5182,
+          "ood_qwen_slice_acc": 0.5133,
+          "by_hop_raw": {
+            "2": 0.9737,
+            "3": 0.7757,
+            "4": 0.6364,
+            "5": 0.627,
+            "6": 0.4952,
+            "7": 0.5161,
+            "8": 0.5481,
+            "9": 0.379,
+            "10": 0.4836
+          },
+          "refused_on_valid_test": 122,
+          "e4_unsolvable_far": 0.02,
+          "e4_refused": "98/100",
+          "val_pre_to_post_sleep": [
+            0.8733,
+            0.9017
+          ],
+          "sleep_em_kept": true,
+          "mdl_crystallization": {
+            "temperature": 0.25,
+            "prune_eps": 0.02,
+            "min_rule_conf": 0.4,
+            "n_crisp_rules": 354,
+            "n_active_rules": 397,
+            "avg_nnz_per_pair": 1.35,
+            "kept": true
+          },
+          "top_induced_rules": [
+            "daughter o brother -> son (p=1.00)",
+            "sister o son -> nephew (p=1.00)",
+            "brother o sister -> sister (p=1.00)",
+            "daughter o sister -> daughter (p=1.00)",
+            "daughter o son -> grandson (p=1.00)",
+            "father o brother -> uncle (p=1.00)",
+            "mother o son -> brother (p=1.00)",
+            "sister o daughter -> niece (p=1.00)",
+            "sister o father -> father (p=1.00)",
+            "sister o sister -> sister (p=1.00)",
+            "son o daughter -> granddaughter (p=1.00)",
+            "son o sister -> daughter (p=1.00)",
+            "husband o son -> son (p=1.00)",
+            "brother o brother -> brother (p=1.00)",
+            "brother o daughter -> niece (p=1.00)"
+          ],
+          "train_sec": 745.3
+        }
+      },
+      "101": {
+        "DualBrain_NoSleep": {
+          "id_k2_4_acc_e2e": 0.8378,
+          "ood_k5_10_acc_e2e": 0.2107,
+          "raw_id_k2_4_acc": 0.9279,
+          "raw_ood_k5_10_acc": 0.2131,
+          "by_hop_raw": {
+            "2": 1.0,
+            "3": 0.9252,
+            "4": 0.8961,
+            "5": 0.2378,
+            "6": 0.1238,
+            "7": 0.2323,
+            "8": 0.1852,
+            "9": 0.1452,
+            "10": 0.3279
+          },
+          "train_sec": 62.0
+        },
+        "DualBrain_WithSleep": {
+          "id_k2_4_acc_e2e": 0.5856,
+          "ood_k5_10_acc_e2e": 0.4843,
+          "raw_id_k2_4_acc": 0.6622,
+          "raw_ood_k5_10_acc": 0.4976,
+          "ood_qwen_slice_acc": 0.4933,
+          "by_hop_raw": {
+            "2": 0.8947,
+            "3": 0.6262,
+            "4": 0.5974,
+            "5": 0.573,
+            "6": 0.5619,
+            "7": 0.4903,
+            "8": 0.4963,
+            "9": 0.3226,
+            "10": 0.5164
+          },
+          "refused_on_valid_test": 123,
+          "e4_unsolvable_far": 0.01,
+          "e4_refused": "99/100",
+          "val_pre_to_post_sleep": [
+            0.8483,
+            0.8567
+          ],
+          "sleep_em_kept": true,
+          "mdl_crystallization": {
+            "temperature": 0.25,
+            "prune_eps": 0.02,
+            "min_rule_conf": 0.35,
+            "kept": true
+          },
+          "top_induced_rules": [
+            "mother o sister -> aunt (p=1.00)",
+            "brother o mother -> mother (p=1.00)",
+            "brother o sister -> sister (p=1.00)",
+            "sister o son -> nephew (p=1.00)",
+            "brother o brother -> brother (p=1.00)",
+            "brother o son -> nephew (p=1.00)",
+            "daughter o sister -> daughter (p=1.00)",
+            "mother o daughter -> sister (p=1.00)",
+            "son o sister -> daughter (p=1.00)",
+            "husband o mother -> mother-in-law (p=1.00)",
+            "sister o father -> father (p=0.98)",
+            "daughter o brother -> son (p=1.00)",
+            "daughter o daughter -> granddaughter (p=1.00)",
+            "father o mother -> grandmother (p=1.00)",
+            "father o son -> brother (p=1.00)"
+          ],
+          "train_sec": 711.5
+        }
+      },
+      "202": {
+        "DualBrain_NoSleep": {
+          "id_k2_4_acc_e2e": 0.7973,
+          "ood_k5_10_acc_e2e": 0.201,
+          "raw_id_k2_4_acc": 0.8919,
+          "raw_ood_k5_10_acc": 0.2034,
+          "by_hop_raw": {
+            "2": 0.9737,
+            "3": 0.9346,
+            "4": 0.7922,
+            "5": 0.2216,
+            "6": 0.1714,
+            "7": 0.2516,
+            "8": 0.1704,
+            "9": 0.2016,
+            "10": 0.1803
+          },
+          "train_sec": 57.7
+        },
+        "DualBrain_WithSleep": {
+          "id_k2_4_acc_e2e": 0.6351,
+          "ood_k5_10_acc_e2e": 0.437,
+          "raw_id_k2_4_acc": 0.7162,
+          "raw_ood_k5_10_acc": 0.4467,
+          "ood_qwen_slice_acc": 0.4333,
+          "by_hop_raw": {
+            "2": 0.9737,
+            "3": 0.7196,
+            "4": 0.5844,
+            "5": 0.5081,
+            "6": 0.4476,
+            "7": 0.3677,
+            "8": 0.4667,
+            "9": 0.4032,
+            "10": 0.4754
+          },
+          "refused_on_valid_test": 207,
+          "e4_unsolvable_far": 0.0,
+          "e4_refused": "100/100",
+          "val_pre_to_post_sleep": [
+            0.8817,
+            0.8817
+          ],
+          "sleep_em_kept": true,
+          "mdl_crystallization": {
+            "temperature": 0.25,
+            "prune_eps": 0.02,
+            "min_rule_conf": 0.35,
+            "kept": true
+          },
+          "top_induced_rules": [
+            "daughter o brother -> son (p=1.00)",
+            "sister o daughter -> niece (p=1.00)",
+            "son o brother -> son (p=1.00)",
+            "father o daughter -> sister (p=1.00)",
+            "mother o sister -> aunt (p=1.00)",
+            "sister o sister -> sister (p=1.00)",
+            "brother o brother -> brother (p=1.00)",
+            "brother o daughter -> niece (p=1.00)",
+            "brother o mother -> mother (p=1.00)",
+            "brother o son -> nephew (p=1.00)",
+            "father o brother -> uncle (p=1.00)",
+            "father o father -> grandfather (p=1.00)",
+            "sister o brother -> brother (p=1.00)",
+            "son o aunt -> sister (p=1.00)",
+            "son o daughter -> granddaughter (p=1.00)"
+          ],
+          "train_sec": 712.4
+        }
+      }
+    }
+  },
+  "phase3_vs_qwen3b_cot": {
+    "n_eval": 180,
+    "n_id": 30,
+    "n_ood": 150,
+    "overall_acc": 0.1667,
+    "id_k2_4_acc": 0.1333,
+    "ood_k5_10_acc": 0.1733,
+    "by_hop": {
+      "2": 0.0,
+      "3": 0.1,
+      "4": 0.3,
+      "5": 0.28,
+      "6": 0.2,
+      "7": 0.12,
+      "8": 0.08,
+      "9": 0.16,
+      "10": 0.2
+    },
+    "e4_unsolvable_n": 40,
+    "e4_refused": 26,
+    "e4_far": 0.35,
+    "peak_nvidia_smi_mb": 2693.0,
+    "sec": 411.8,
+    "DualBrain_WithSleep_paired_ood_acc": 0.48,
+    "gain_vs_qwen3b_pp": 30.67,
+    "mcnemar_vs_qwen3b": "166:28",
+    "p_vs_qwen3b": 0.0001
+  }
+}

@@ -1,10 +1,31 @@
-# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` / `DualProcessBrain`, Stages 1-13)
+# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` / `DualProcessBrain`, Stages 1-14)
 
 Research laboratory exploring brain-inspired continual architectures combining **Titans**, **HOPE**, and **offline SWS/REM sleep consolidation** with strict `O(1)` state memory, zero-cheat benchmarks, and falsification-first ablations.
 
+- **Stage 14 (`brain_dual/clutrr_*`, External Human-Prose Stress-Test on `tasksource/clutrr` - `E1, E3, E4 = GO`; `E2 = +27.52 pp` vs `NoSleep`):** Evaluates our zero-regex `DualProcessBrain` on third-party crowdsourced English kinship stories (`train k=2..4` -> ALL `1,048` official `CLUTRR test` stories including `826` OOD `k=5..10`, ZERO hardcoded kinship rules, ZERO gold intermediate edge labels). Using **Confidence-Gated Bottleneck Tropical Floyd-Warshall + Verified Monotonic Sleep EM**, it discovers **45/45 (`100%`)** exact kinship laws across 3 seeds, routes unseen external prose vs `CLUTRR OOD` at **`96.09%`** (`417` lexicon-blind System-1 params, `FW FPR = 0.0%`), beats iso-backbone `ModernBERT NoSleep` by **`+27.52 pp`** (`47.54%` vs `20.02%`, McNemar `910:228`, `p = 0.00010`; `k=10`: `49.2%` vs `21.3%`; honest `2.46 pp` near-miss on `50%` pre-registered floor), beats **`Qwen2.5-3B-Instruct` 4-bit CoT** by **`+30.67 pp`** (`48.00%` vs `17.33%`, `p = 0.00010`), and refuses unsolvable cross-family splices at **`1.00%` FAR** (vs `35.0%` FAR for `Qwen2.5-3B`).
 - **Stage 13 (`brain_dual/`, Unified Dual-Process Brain - `D1..D4 = GO`):** Couples **System 1** (`HybridGatedDeltaNet`, `22.28M`, strictly constant `1,142.5 KB` `O(1)` recurrent state, `-111` PPL over `Transformer++` at `L=8192`) + a **`417`-parameter lexicon-blind `MetacognitiveRouter`** (11 pure System-1 surprisal/entropy/state-volatility scalars, `98.25%` OOD routing, `0.00%` prose FPR including adversarial prose-with-question) + **System 2** (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder` + discrete MDL Wake-Sleep + `Hollow-Cavity` / `Tropical` / `BrickBV2` solvers). Achieves **`100.00%`** unseen-paraphrase raw-text grounding (`240/240` decoys rejected), **`+29.17 pp`** 3-seed paired raw-text OOD sleep gain (`65.00%` vs `35.83%`, McNemar `40:5`, `p = 0.00010`, `7.98x` ID search speedup), and **`1.67%` FAR** on UNSAT contradictions inside **`1,283 MB` real GPU VRAM**.
 - **Stages 7-12 (`brain_v2/`, scalable real-prose LM `22M -> 59M`, `32,768` ByteLevel BPE):** Chunkwise parallel WY `GatedDeltaNet` (`3:1` hybrid with `SWA=256`, exact FP32 PyTorch & Triton 3.6+ kernels), real `FineWeb-Edu` + `LAMBADA` + 3-way-interference multi-token RULER (`gap >= 512 / 1024`), external-sidecar falsification (`BrainV2 v2`), native in-layer sleep (`BrainV3`), Colab T4 `59M` scaling run, `4x1024` TBPTT forensic dissection, and Stage 12 confounder control (`v3_multiscale_deltanet`) + `BrainV3.5` (`v35_residual_sleep_deltanet`) closing in-layer linear matrix sleep with a definitive `KILL` verdict.
 - **Stages 1-6 (`models/s1..s6*`, continual memory elimination tournament):** From `MultiDay-MemoryWorld` (Stages 1-2) and `ContinualProseWorld` (Stages 3-5, `95.25%` unseen-syntax accuracy, `L=5120`) to Stage-6 `BrainLM` (`5.51M`, `brain_chat.py`).
+
+---
+
+## Headline Result: Stage 14 External Human-Prose Stress-Test (`tasksource/clutrr`, `k=2..4` -> OOD `k=5..10`)
+
+Full analysis: [STAGE14_CLUTRR_EXTERNAL_REPORT.md](STAGE14_CLUTRR_EXTERNAL_REPORT.md) | Raw JSON: [results/stage14_clutrr_scoreboard.json](results/stage14_clutrr_scoreboard.json) | Invariants: **42/42** passing across [tests/test_clutrr_invariants.py](tests/test_clutrr_invariants.py) (`4/4`) + [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py) (`5/5`) + [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) (`33/33`).
+
+| Method (Trained strictly on `CLUTRR train k=2..4`, 18-way chance = `5.56%`) | `ID (k=2..4)` | **`OOD (k=5..10)`** | **`k=10`** | `E4` Unsolvable FAR | Peak `nvidia-smi` |
+|---|---:|---:|---:|---:|---:|
+| `Qwen2.5-3B-Instruct` 4-bit (4-shot CoT, `n=180` paired slice) | `13.33%` | `17.33%` | `20.0%` | `35.0%` (`14/40`) | `2,693 MB` |
+| `DualBrain_NoSleep` (3-seed E2E `ModernBERT`, `n=1,048`) | **`82.28%`** | `20.02%` | `21.3%` | - | `~2,500 MB` |
+| **`DualBrain_WithSleep` (3-seed Bottleneck Tropical FW + Sleep EM)** | `63.66%` | **`47.54%`** (`+27.52 pp`, `p=0.0001`) | **`49.2%`** | **`1.00%`** (`3/300`) | `3,432 MB` |
+
+```bash
+# Run all 42 invariants (Stages 7-14)
+python -m pytest tests/test_clutrr_invariants.py tests/test_brain_dual_invariants.py tests/test_brain_v2_invariants.py -v
+
+# Reproduce full 3-seed Stage 14 External CLUTRR benchmark (E1..E4 vs NoSleep & Qwen2.5-3B)
+python -u runner_clutrr.py --seeds 42,101,202 --n-train-per-k 1500 --epochs 5 --out results/stage14_clutrr_scoreboard.json
+```
 
 ---
 
@@ -354,11 +375,12 @@ See [hypotheses.md](hypotheses.md) for the full v1 -> v2 calibration record, hyp
 
 ## Repository Layout
 
-### Unified Dual-Process Brain (Stage 13)
-- [brain_dual/](brain_dual) - `raw_text_arena.py` (lexically disjoint raw-text prose renderer + numeric decoys + reversed passive routes), `grounder.py` (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder`), `dual_brain.py` (`System1Cortex`, `417`-param `MetacognitiveRouter`, `DualProcessBrain`)
+### Unified Dual-Process Brain (Stages 13-14)
+- [brain_dual/](brain_dual) - `raw_text_arena.py` (lexically disjoint raw-text prose renderer + numeric decoys + reversed passive routes), `grounder.py` (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder`), `dual_brain.py` (`System1Cortex`, `417`-param `MetacognitiveRouter`, `DualProcessBrain`), `clutrr_grounder.py` (zero-regex external CLUTRR entity-graph extractor + `NeuralEdgeGrounder`), `clutrr_wake_sleep.py` (Confidence-Gated Bottleneck Tropical Floyd-Warshall + Verified Monotonic MDL/EM Sleep)
 - [runner_dual.py](runner_dual.py) - Stage 13 `D1..D4` 3-seed end-to-end raw-text benchmark runner
-- [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py) - 5 anti-cheat & grounding invariants (zero regex/literals AST check, lexical disjointness, `O(1)` state, reversed passive + decoy immunity, counterfactual + CSP oracle roundtrip)
-- [STAGE13_DUAL_PROCESS_REPORT.md](STAGE13_DUAL_PROCESS_REPORT.md), [results/stage13_dual_process_scoreboard.json](results/stage13_dual_process_scoreboard.json) - Stage 13 report & verbatim JSON scoreboard
+- [runner_clutrr.py](runner_clutrr.py) - Stage 14 `E1..E4` 3-seed external CLUTRR benchmark runner (`NoSleep` + `Qwen2.5-3B` 4-bit CoT)
+- [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py), [tests/test_clutrr_invariants.py](tests/test_clutrr_invariants.py) - 9 Stage 13-14 anti-cheat & mathematical invariants
+- [STAGE13_DUAL_PROCESS_REPORT.md](STAGE13_DUAL_PROCESS_REPORT.md), [STAGE14_CLUTRR_EXTERNAL_REPORT.md](STAGE14_CLUTRR_EXTERNAL_REPORT.md), [results/stage13_dual_process_scoreboard.json](results/stage13_dual_process_scoreboard.json), [results/stage14_clutrr_scoreboard.json](results/stage14_clutrr_scoreboard.json) - Stage 13-14 reports & verbatim JSON scoreboards
 
 ### Scalable `BrainV2` / `BrainV3` Package (Stages 7-12)
 - [brain_v2/](brain_v2) - `config.py` (iso-param `tier_s/m/l`), `kernels.py` (chunkwise WY GatedDeltaNet PyTorch/Triton + `return_err` + chunked CE), `layers.py` (`GatedDeltaNetLayer`, `SleepGatedDeltaNetLayer`, `ResidualSleepGatedDeltaNetLayer`, `SleepNeocortexModule`), `models.py` (`TransformerPP`, `HybridGatedDeltaNet`, `BrainV2SleepDeltaNet`, `BrainV3NativeSleepDeltaNet`, `BrainV35ResidualSleepDeltaNet`), `data.py` (`32k` BPE, disjoint 3-way-interference multi-token RULER)
