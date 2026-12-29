@@ -44,7 +44,11 @@ def _peak_mb(device: torch.device) -> float:
 
 
 def _amp_dtype(device: torch.device) -> torch.dtype:
-    if device.type == "cuda" and torch.cuda.is_bf16_supported():
+    if (
+        device.type == "cuda"
+        and torch.cuda.get_device_capability(device)[0] >= 8
+        and torch.cuda.is_bf16_supported()
+    ):
         return torch.bfloat16
     return torch.float16
 

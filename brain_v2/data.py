@@ -30,7 +30,11 @@ from tokenizers import Tokenizer, decoders, models, pre_tokenizers, trainers
 
 
 def _auto_amp_dtype(device: torch.device) -> torch.dtype:
-    if device.type == "cuda" and torch.cuda.is_bf16_supported():
+    if (
+        device.type == "cuda"
+        and torch.cuda.get_device_capability(device)[0] >= 8
+        and torch.cuda.is_bf16_supported()
+    ):
         return torch.bfloat16
     return torch.float16
 
