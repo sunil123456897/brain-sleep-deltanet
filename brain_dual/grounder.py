@@ -244,10 +244,8 @@ class RawTextGrounder:
                 a, b = cap_n[ents[0]], cap_n[ents[1]]
                 dir_indices.append(idx)
                 dir_pairs.extend([
-                    (s, f"{a} is the starting point."),
-                    (s, f"{b} is the starting point."),
-                    (s, f"{a} is the destination."),
-                    (s, f"{b} is the destination."),
+                    (s, f"You start at {a} and go to {b}."),
+                    (s, f"You start at {b} and go to {a}."),
                 ])
             elif kind == "weight":
                 ei = ents[0]
@@ -271,8 +269,8 @@ class RawTextGrounder:
             for k_i, rec_idx in enumerate(dir_indices):
                 _, ents, _, val = num_records[rec_idx]
                 u, v = ents[0], ents[1]
-                s_a, s_b, d_a, d_b = d_scores[4 * k_i : 4 * k_i + 4]
-                margin_uv = ((s_a[0] - s_a[1]) - (s_b[0] - s_b[1])) + ((d_b[0] - d_b[1]) - (d_a[0] - d_a[1]))
+                s_ab, s_ba = d_scores[2 * k_i], d_scores[2 * k_i + 1]
+                margin_uv = (s_ab[0] - s_ab[1]) - (s_ba[0] - s_ba[1])
                 if margin_uv >= 0.0:
                     dist_mat[u, v] = float(val)
                 else:
@@ -340,12 +338,16 @@ class RawTextGrounder:
             u, v = ents[0], ents[1]
             a, b = cap_n[u], cap_n[v]
             r = self.semantic.score_pairs([
+                (question, f"You start at {a} and go to {b}."),
+                (question, f"You start at {b} and go to {a}."),
                 (question, f"{a} is the starting point."),
                 (question, f"{b} is the starting point."),
                 (question, f"{a} is the destination."),
                 (question, f"{b} is the destination."),
             ])
-            margin_uv = ((r[0][0] - r[0][1]) - (r[1][0] - r[1][1])) + ((r[3][0] - r[3][1]) - (r[2][0] - r[2][1]))
+            m_sg = (r[0][0] - r[0][1]) - (r[1][0] - r[1][1])
+            m_sd = ((r[2][0] - r[2][1]) - (r[3][0] - r[3][1])) + ((r[5][0] - r[5][1]) - (r[4][0] - r[4][1]))
+            margin_uv = m_sg + 0.5 * m_sd
             if margin_uv >= 0.0:
                 src, dst = u, v
             else:
@@ -395,7 +397,7 @@ class RawTextGrounder:
         n_retractions = 0
         if len(raw_paras) >= 2:
             rev_checks = self.semantic.score_pairs([
-                (p, "This passage introduces an update, revision, or change to earlier facts.")
+                (p, "This announces a change, update, or revision.")
                 for p in raw_paras[1:3]
             ])
             rev_edits: list[FactEdit] = []

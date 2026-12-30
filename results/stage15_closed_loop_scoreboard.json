@@ -1,0 +1,348 @@
+{
+  "stage": "Stage 15: Closed-Loop Dual-Process Brain (S2->S1 Sleep Proceduralization + Active Query)",
+  "updated_at": "2026-12-30T04:06:28.458403+00:00",
+  "total_sec": 26334.9,
+  "vram": {
+    "peak_allocated_mb": 1737.7,
+    "nvidia_smi_mb": 1490.0
+  },
+  "verdicts": {
+    "P1_zero_forgetting_and_3way_routing": "GO",
+    "P2_night1_s2_to_s1_proceduralization": "GO",
+    "P3_active_query_and_night2_continual_transfer": "KILL"
+  },
+  "p1_system1_retention": {
+    "ppl_before": {
+      "ood_fw4096": 170.6206,
+      "ood_lambada": 219.8454
+    },
+    "ppl_after": {
+      "ood_fw4096": 170.6206,
+      "ood_lambada": 219.8454
+    },
+    "ppl_drift": {
+      "ood_fw4096": 0.0,
+      "ood_lambada": 0.0
+    },
+    "o1_state_kb_before": {
+      "L512": 1142.5,
+      "L2048": 1142.5,
+      "L4096": 1142.5
+    },
+    "o1_state_kb_after": {
+      "L512": 1142.5,
+      "L2048": 1142.5,
+      "L4096": 1142.5
+    },
+    "router": {
+      "fit": {
+        "train_loss": 0.1701,
+        "train_acc": 0.9635,
+        "n_params": 417
+      },
+      "ood_fw4096_to_s1": 1.0,
+      "ood_lambada_to_s1": 1.0,
+      "ood_adv_prose_q_to_s1": 1.0,
+      "prose_fpr": 0.0
+    },
+    "novel_ood_escalation_rate": 0.8667,
+    "three_way_routing_acc": 0.9803
+  },
+  "p2_night1_proceduralization": {
+    "val_id_habit_hit_rate": 0.9667,
+    "val_id_acc": 0.975,
+    "val_id_avg_evals_no_habit": 6.4,
+    "val_id_avg_evals_with_habit": 2.07,
+    "val_id_speedup_x": 3.1,
+    "s_paraphrase_habit_hit_rate": 0.9667,
+    "s_paraphrase_acc": 0.9833,
+    "s_paraphrase_avg_evals_no_habit": 47.7,
+    "s_paraphrase_avg_evals_with_habit": 2.03,
+    "s_paraphrase_speedup_x": 23.46
+  },
+  "p3_active_query_and_night2_continual": {
+    "day2_ood_0aq_acc": 0.5167,
+    "day2_ood_1aq_acc": 0.5583,
+    "active_query_gain_pp": 4.17,
+    "mcnemar_1aq_vs_0aq": "5:0",
+    "p_1aq_vs_0aq": 0.0308,
+    "avg_active_queries_per_ood_task": 0.067,
+    "s_noise_far": 0.0167,
+    "day3_day1_retain_s_para_acc": 0.9583,
+    "day3_day1_retain_habit_rate": 1.0,
+    "day3_former_ood_habit_rate": 1.0,
+    "day3_former_ood_acc": 0.9821,
+    "day2_solved_ood_avg_evals": 584.9,
+    "day3_former_ood_avg_evals": 1.0,
+    "day3_continual_speedup_x": 584.9
+  },
+  "per_seed": {
+    "42": {
+      "night1_procedural": {
+        "n_skills": 10,
+        "n_traces": 180,
+        "n_params": 140624,
+        "loss": 0.2866,
+        "train_acc": 1.0
+      },
+      "day2_familiar_val_id": {
+        "habit_hit_rate": 1.0,
+        "acc": 0.95,
+        "avg_evals_no_habit": 5.6,
+        "avg_evals_with_habit": 1.0
+      },
+      "day2_familiar_s_paraphrase": {
+        "habit_hit_rate": 1.0,
+        "acc": 1.0,
+        "avg_evals_no_habit": 5.6,
+        "avg_evals_with_habit": 1.0
+      },
+      "day2_novel_ood": {
+        "noaq_acc": 0.675,
+        "aq_acc": 0.675,
+        "s_noise_far": 0.05,
+        "n_solved": 4,
+        "n_consolidated_night2": 3,
+        "per_task": {
+          "T11_ood_counterfactual_safe_path": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 1,
+            "day2_evals": 1200,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": true
+          },
+          "T12_ood_cleanup_partition": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 1,
+            "day2_evals": 2,
+            "mode": "SYSTEM1_HABIT",
+            "consolidated_night2": true
+          },
+          "T13_ood_faction_bridge": {
+            "noaq_acc": 0.375,
+            "aq_acc": 0.375,
+            "n_active_queries": 0,
+            "committee_size": 1,
+            "day2_evals": 1200,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": false
+          },
+          "T14_ood_double_filter_mediators": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T15_ood_incremental_csp": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 2,
+            "day2_evals": 407,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": true
+          }
+        }
+      },
+      "night2_procedural": {
+        "n_skills": 12,
+        "n_traces": 234,
+        "n_params": 140624,
+        "loss": 0.3004,
+        "train_acc": 1.0
+      },
+      "day3_continual": {
+        "day1_retain_s_para_acc": 0.95,
+        "day1_retain_habit_rate": 1.0,
+        "former_ood_habit_rate": 1.0,
+        "former_ood_acc": 1.0,
+        "former_ood_avg_evals": 1.0
+      }
+    },
+    "101": {
+      "night1_procedural": {
+        "n_skills": 10,
+        "n_traces": 180,
+        "n_params": 140624,
+        "loss": 0.2866,
+        "train_acc": 1.0
+      },
+      "day2_familiar_val_id": {
+        "habit_hit_rate": 0.9,
+        "acc": 0.975,
+        "avg_evals_no_habit": 8.0,
+        "avg_evals_with_habit": 4.2
+      },
+      "day2_familiar_s_paraphrase": {
+        "habit_hit_rate": 0.9,
+        "acc": 0.95,
+        "avg_evals_no_habit": 12.3,
+        "avg_evals_with_habit": 4.1
+      },
+      "day2_novel_ood": {
+        "noaq_acc": 0.475,
+        "aq_acc": 0.6,
+        "s_noise_far": 0.0,
+        "n_solved": 3,
+        "n_consolidated_night2": 3,
+        "per_task": {
+          "T11_ood_counterfactual_safe_path": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 1,
+            "day2_evals": 1200,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": true
+          },
+          "T12_ood_cleanup_partition": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 1,
+            "day2_evals": 2,
+            "mode": "SYSTEM1_HABIT",
+            "consolidated_night2": true
+          },
+          "T13_ood_faction_bridge": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T14_ood_double_filter_mediators": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T15_ood_incremental_csp": {
+            "noaq_acc": 0.375,
+            "aq_acc": 1.0,
+            "n_active_queries": 1,
+            "committee_size": 2,
+            "day2_evals": 1047,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": true
+          }
+        }
+      },
+      "night2_procedural": {
+        "n_skills": 12,
+        "n_traces": 234,
+        "n_params": 140624,
+        "loss": 0.3005,
+        "train_acc": 1.0
+      },
+      "day3_continual": {
+        "day1_retain_s_para_acc": 0.95,
+        "day1_retain_habit_rate": 1.0,
+        "former_ood_habit_rate": 1.0,
+        "former_ood_acc": 0.9583,
+        "former_ood_avg_evals": 1.0
+      }
+    },
+    "202": {
+      "night1_procedural": {
+        "n_skills": 10,
+        "n_traces": 180,
+        "n_params": 140624,
+        "loss": 0.2872,
+        "train_acc": 1.0
+      },
+      "day2_familiar_val_id": {
+        "habit_hit_rate": 1.0,
+        "acc": 1.0,
+        "avg_evals_no_habit": 5.6,
+        "avg_evals_with_habit": 1.0
+      },
+      "day2_familiar_s_paraphrase": {
+        "habit_hit_rate": 1.0,
+        "acc": 1.0,
+        "avg_evals_no_habit": 125.2,
+        "avg_evals_with_habit": 1.0
+      },
+      "day2_novel_ood": {
+        "noaq_acc": 0.4,
+        "aq_acc": 0.4,
+        "s_noise_far": 0.0,
+        "n_solved": 2,
+        "n_consolidated_night2": 1,
+        "per_task": {
+          "T11_ood_counterfactual_safe_path": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T12_ood_cleanup_partition": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 2,
+            "day2_evals": 236,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": true
+          },
+          "T13_ood_faction_bridge": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T14_ood_double_filter_mediators": {
+            "noaq_acc": 0.0,
+            "aq_acc": 0.0,
+            "n_active_queries": 0,
+            "committee_size": 0,
+            "day2_evals": 1200,
+            "mode": "FAILED",
+            "consolidated_night2": false
+          },
+          "T15_ood_incremental_csp": {
+            "noaq_acc": 1.0,
+            "aq_acc": 1.0,
+            "n_active_queries": 0,
+            "committee_size": 2,
+            "day2_evals": 393,
+            "mode": "SYSTEM2_SYNTH",
+            "consolidated_night2": false
+          }
+        }
+      },
+      "night2_procedural": {
+        "n_skills": 11,
+        "n_traces": 198,
+        "n_params": 140624,
+        "loss": 0.2934,
+        "train_acc": 1.0
+      },
+      "day3_continual": {
+        "day1_retain_s_para_acc": 0.975,
+        "day1_retain_habit_rate": 1.0,
+        "former_ood_habit_rate": 1.0,
+        "former_ood_acc": 1.0,
+        "former_ood_avg_evals": 1.0
+      }
+    }
+  }
+}

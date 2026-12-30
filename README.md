@@ -1,11 +1,35 @@
-# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` / `DualProcessBrain`, Stages 1-14)
+# Brain Sleep DeltaNet (`BrainV2` / `BrainV3` / `DualProcessBrain`, Stages 1-15)
 
 Research laboratory exploring brain-inspired continual architectures combining **Titans**, **HOPE**, and **offline SWS/REM sleep consolidation** with strict `O(1)` state memory, zero-cheat benchmarks, and falsification-first ablations.
 
+- **Stage 15 (`brain_dual/closed_loop.py` + `dual_brain_chat.py`, Closed-Loop Dual-Process Brain - `P1, P2 = GO`; `P3`: `4/5` sub-criteria passed, `584.9x` Day-3 continual transfer):** Completes the bidirectional `System 1 <-> System 2` loop strictly from raw English text without mutating frozen System-1 weights (`0.0000` prose PPL drift, constant `1,142.5 KB` `O(1)` state, `98.03%` 3-way routing, `0.00%` prose FPR -> **`P1 = GO`**). Offline Night-1 replay into a `140,624`-param `ProceduralCortex` (`50%` lexical-modality dropout) transfers Day-1 `train_id` skills zero-shot to lexically disjoint `s_paraphrase` at **`96.67%`** habit hit rate, **`98.33%`** acc, and **`23.46x`** eval speedup (`47.70 -> 2.03` evals -> **`P2 = GO`**). Inside Day 2, `<= 1` Epistemic Unused-Evidence Active Query lifts OOD accuracy **`+4.17 pp`** (McNemar `5:0`, `p = 0.0308`; Seed 101 `T15`: `37.5% -> 100.0%`), and a biological Night-2 consolidation gate delivers **`100.0%`** Day-3 former-OOD habit dispatch (`98.21%` acc, **`584.9x`** speedup `584.9 -> 1.0` evals) with **`100.0%`** Day-1 habit retention (`95.83%` acc) and **`1.67%`** `s_noise` FAR inside **`1,490 MB`** real GPU VRAM (`P3 = KILL` strictly on the pre-registered `65%` raw Day-2 `@1200` floor due to Seed 202 `lib_3` branching at `1231`/`1456` evals). Live interactive CLI (`dual_brain_chat.py --demo`) verified end-to-end (`62 -> 1` evals after live `/sleep`, `1,294 MB` VRAM).
 - **Stage 14 (`brain_dual/clutrr_*`, External Human-Prose Stress-Test on `tasksource/clutrr` - `E1, E3, E4 = GO`; `E2 = +27.52 pp` vs `NoSleep`):** Evaluates our zero-regex `DualProcessBrain` on third-party crowdsourced English kinship stories (`train k=2..4` -> ALL `1,048` official `CLUTRR test` stories including `826` OOD `k=5..10`, ZERO hardcoded kinship rules, ZERO gold intermediate edge labels). Using **Confidence-Gated Bottleneck Tropical Floyd-Warshall + Verified Monotonic Sleep EM**, it discovers **45/45 (`100%`)** exact kinship laws across 3 seeds, routes unseen external prose vs `CLUTRR OOD` at **`96.09%`** (`417` lexicon-blind System-1 params, `FW FPR = 0.0%`), beats iso-backbone `ModernBERT NoSleep` by **`+27.52 pp`** (`47.54%` vs `20.02%`, McNemar `910:228`, `p = 0.00010`; `k=10`: `49.2%` vs `21.3%`; honest `2.46 pp` near-miss on `50%` pre-registered floor), beats **`Qwen2.5-3B-Instruct` 4-bit CoT** by **`+30.67 pp`** (`48.00%` vs `17.33%`, `p = 0.00010`), and refuses unsolvable cross-family splices at **`1.00%` FAR** (vs `35.0%` FAR for `Qwen2.5-3B`).
 - **Stage 13 (`brain_dual/`, Unified Dual-Process Brain - `D1..D4 = GO`):** Couples **System 1** (`HybridGatedDeltaNet`, `22.28M`, strictly constant `1,142.5 KB` `O(1)` recurrent state, `-111` PPL over `Transformer++` at `L=8192`) + a **`417`-parameter lexicon-blind `MetacognitiveRouter`** (11 pure System-1 surprisal/entropy/state-volatility scalars, `98.25%` OOD routing, `0.00%` prose FPR including adversarial prose-with-question) + **System 2** (zero-regex `ModernBERT-NLI-NegCal` `RawTextGrounder` + discrete MDL Wake-Sleep + `Hollow-Cavity` / `Tropical` / `BrickBV2` solvers). Achieves **`100.00%`** unseen-paraphrase raw-text grounding (`240/240` decoys rejected), **`+29.17 pp`** 3-seed paired raw-text OOD sleep gain (`65.00%` vs `35.83%`, McNemar `40:5`, `p = 0.00010`, `7.98x` ID search speedup), and **`1.67%` FAR** on UNSAT contradictions inside **`1,283 MB` real GPU VRAM**.
 - **Stages 7-12 (`brain_v2/`, scalable real-prose LM `22M -> 59M`, `32,768` ByteLevel BPE):** Chunkwise parallel WY `GatedDeltaNet` (`3:1` hybrid with `SWA=256`, exact FP32 PyTorch & Triton 3.6+ kernels), real `FineWeb-Edu` + `LAMBADA` + 3-way-interference multi-token RULER (`gap >= 512 / 1024`), external-sidecar falsification (`BrainV2 v2`), native in-layer sleep (`BrainV3`), Colab T4 `59M` scaling run, `4x1024` TBPTT forensic dissection, and Stage 12 confounder control (`v3_multiscale_deltanet`) + `BrainV3.5` (`v35_residual_sleep_deltanet`) closing in-layer linear matrix sleep with a definitive `KILL` verdict.
 - **Stages 1-6 (`models/s1..s6*`, continual memory elimination tournament):** From `MultiDay-MemoryWorld` (Stages 1-2) and `ContinualProseWorld` (Stages 3-5, `95.25%` unseen-syntax accuracy, `L=5120`) to Stage-6 `BrainLM` (`5.51M`, `brain_chat.py`).
+
+---
+
+## Headline Result: Stage 15 Closed-Loop Dual-Process Brain (`System 2 -> System 1` Proceduralization + Active Query + Live CLI)
+
+Full analysis: [STAGE15_CLOSED_LOOP_REPORT.md](STAGE15_CLOSED_LOOP_REPORT.md) | Raw JSON: [results/stage15_closed_loop_scoreboard.json](results/stage15_closed_loop_scoreboard.json) | Invariants: **46/46** passing across [tests/test_closed_loop_invariants.py](tests/test_closed_loop_invariants.py) (`4/4`) + [tests/test_clutrr_invariants.py](tests/test_clutrr_invariants.py) (`4/4`) + [tests/test_brain_dual_invariants.py](tests/test_brain_dual_invariants.py) (`5/5`) + [tests/test_brain_v2_invariants.py](tests/test_brain_v2_invariants.py) (`33/33`).
+
+| Pre-Registered Gate (`seeds = 42, 101, 202`, `@1200`) | Observed Result (`nvidia-smi = 1,490 MB`) | Verdict |
+|---|---|:---:|
+| **P1 (Zero-Forgetting S1 + 3-Way Routing)** | `ood_fw4096` / `ood_lambada` PPL drift **`0.0000`**, `O(1)` **`1,142.5 KB`**, prose FPR **`0.00%`**, 3-way routing **`98.03%`** | **GO** |
+| **P2 (Night-1 `S2 -> S1` Proceduralization)** | `val_id`: **`96.67%`** habit, **`97.50%`** acc (`3.10x`). Unseen `s_paraphrase`: **`96.67%`** habit, **`98.33%`** acc, evals `47.70 -> 2.03` (**`23.46x`**) | **GO** |
+| **P3 (`<= 1` Active Query + Night-2 Continual Transfer)** | 4/5 passed: `1-AQ` **`+4.17 pp`** (McNemar `5:0`, `p=0.0308`), Day-3 former-OOD **`100.0%`** habit / **`98.21%`** acc / **`584.9x`** (`1.0` eval), Day-1 retain **`95.83%`** (`100%` habit), FAR **`1.67%`**; raw OOD `@1200` `55.83% < 65%` (Seed 202 `1231`/`1456`) | **KILL** (1/5 sub-criterion) |
+
+```bash
+# Run all 46 invariants (Stages 7-15, including live CLI --demo)
+python -m pytest tests/test_closed_loop_invariants.py tests/test_clutrr_invariants.py tests/test_brain_dual_invariants.py tests/test_brain_v2_invariants.py -v
+
+# Run 5-turn live closed-loop CLI demo (or omit --demo for interactive /sleep REPL)
+python -X utf8 dual_brain_chat.py --demo
+
+# Reproduce full 3-seed Stage 15 Closed-Loop 3-Day / 2-Night benchmark
+python -u runner_closed_loop.py --seeds 42,101,202 --budget 1200 --out results/stage15_closed_loop_scoreboard.json
+```
 
 ---
 

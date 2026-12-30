@@ -35,7 +35,8 @@ if str(NSS_ROOT) not in sys.path:
 
 from nss.dsl import EvalContext  # type: ignore
 from nss.kernels_energy import BrickBV2CSPSolver  # type: ignore
-from nss.kernels_semantic import ModernBERTNLIBackend  # type: ignore
+from nss.kernels_semantic import ModernBERTNLIBackend, find_mentioned_items  # type: ignore
+from nss.types import ASTNode, DSLType, TextState, World  # type: ignore
 from nss.library import Library, compress_library_mdl  # type: ignore
 from nss.policy import (  # type: ignore
     PolicyNet,
@@ -50,7 +51,6 @@ from nss.sleep import (  # type: ignore
     prune_library_on_heldout,
     train_policy_net,
 )
-from nss.types import ASTNode, DSLType, World  # type: ignore
 
 from brain_dual.grounder import RawTextGrounder
 from brain_dual.raw_text_arena import (
@@ -184,6 +184,7 @@ class MetacognitiveRouter(nn.Module):
         *,
         epochs: int = 120,
         lr: float = 3e-3,
+        pos_weight: float = 1.0,
         seed: int = 42,
     ) -> dict[str, float]:
         torch.manual_seed(seed)
@@ -193,12 +194,13 @@ class MetacognitiveRouter(nn.Module):
         self.feat_mu.copy_(xt.mean(dim=0, keepdim=True))
         self.feat_sd.copy_(xt.std(dim=0, keepdim=True).clamp_min(1e-5))
         opt = torch.optim.AdamW(self.parameters(), lr=lr, weight_decay=0.2)
+        pw_t = torch.tensor([float(pos_weight)], device=dev) if pos_weight != 1.0 else None
         self.train()
         loss_val = 0.0
         for _ in range(epochs):
             opt.zero_grad(set_to_none=True)
             logits = self(xt)
-            loss = F.binary_cross_entropy_with_logits(logits, yt)
+            loss = F.binary_cross_entropy_with_logits(logits, yt, pos_weight=pw_t)
             loss.backward()
             opt.step()
             loss_val = float(loss.item())
@@ -254,6 +256,38 @@ class DualSolveResult:
     solved_program: str | None
 
 
+class DualBrainNLIBackend(ModernBERTNLIBackend):
+    """Thin subclass improving contrastive hostile polarity without mutating `neuro_symbolic_sleep/`."""
+
+    def extract_hostile(self, text: TextState, device: torch.device) -> torch.Tensor:
+        N = len(text.names)
+        mask = torch.zeros((N,), dtype=torch.float32, device=device)
+        items: list[tuple[int, str, str, str]] = []
+        for s in text.sentences:
+            ents = find_mentioned_items(s, text.names)
+            slots = find_mentioned_items(s, text.slot_names)
+            if len(ents) == 1 and len(slots) == 0:
+                u = ents[0]
+                na = text.names[u]
+                items.append((
+                    u,
+                    s,
+                    f"{na} is hostile, dangerous, or forbidden.",
+                    f"{na} is safe, harmless, and allowed.",
+                ))
+        if not items:
+            return mask
+        scores = self._contrastive_polarity(
+            [x[1] for x in items],
+            [x[2] for x in items],
+            [x[3] for x in items],
+        )
+        for (u, _, _, _), sc in zip(items, scores):
+            if sc >= self.score_threshold:
+                mask[u] = 1.0
+        return mask
+
+
 class DualProcessBrain:
     """Unified System 1 (O(1) HybridGatedDeltaNet) + System 2 (Raw-Text Grounded Wake-Sleep)."""
 
@@ -267,7 +301,7 @@ class DualProcessBrain:
         self.device = torch.device(device)
         self.sys1 = System1Cortex(ckpt_path=sys1_ckpt, device=self.device)
         self.router = MetacognitiveRouter(in_dim=self.sys1.feat_dim).to(self.device)
-        self.semantic = ModernBERTNLIBackend(device=self.device, ckpt_path=nli_ckpt)
+        self.semantic = DualBrainNLIBackend(device=self.device, ckpt_path=nli_ckpt)
         self.grounder = RawTextGrounder(self.semantic)
         self.csp_solver = BrickBV2CSPSolver()
         self.library = Library()
