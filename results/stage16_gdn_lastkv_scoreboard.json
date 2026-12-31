@@ -1,0 +1,453 @@
+{
+  "stage": "Stage 16: Hybrid 3:1 Gated DeltaNet + LastKV (RoPE-Local + NoPE-Global Top-Layer Shared KV)",
+  "tier": "tier_s",
+  "lastkv_chunk_size": 256,
+  "backend": "wy_pytorch",
+  "amp_dtype": "torch.bfloat16",
+  "total_steps": 1525,
+  "total_tokens": 24985600,
+  "seed": 42,
+  "baselines_stage9": {
+    "v2_transformer_pp": {
+      "model_key": "v2_transformer_pp",
+      "tier": "tier_s",
+      "backend": "wy_pytorch",
+      "params_total": 22123840,
+      "params_non_emb": 11638080,
+      "total_tokens": 24985600,
+      "steps": 1525,
+      "train_sec": 405.9,
+      "tok_per_sec": 61561.1,
+      "peak_vram_mb": 1456.5,
+      "state_kb": {
+        "L512": 5120.0,
+        "L2048": 20480.0,
+        "L4096": 40960.0
+      },
+      "final_train_ce": 5.1498,
+      "eval": {
+        "val_fw1024": {
+          "nll": 5.099300354719162,
+          "ppl": 163.90719028179504,
+          "tokens": 131072
+        },
+        "ood_fw4096": {
+          "nll": 5.3027587831020355,
+          "ppl": 200.89025885255217,
+          "tokens": 131072
+        },
+        "ood_fw8192": {
+          "nll": 5.554574608802795,
+          "ppl": 258.41701281352897,
+          "tokens": 131072
+        },
+        "ood_lambada": {
+          "nll": 5.298184156417847,
+          "ppl": 199.97335974837708,
+          "tokens": 32768
+        },
+        "ruler_multitok_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.03373453271298,
+          "mean_span_len": 6.140625,
+          "min_gap": 524.0
+        },
+        "ruler_multitok_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.074910130333062,
+          "mean_span_len": 6.21875,
+          "min_gap": 1141.0
+        },
+        "ruler_update_1024": {
+          "span_em": 0.0,
+          "span_nll": 6.781029737632693,
+          "mean_span_len": 6.140625,
+          "min_gap": 529.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.546875
+        },
+        "ruler_update_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.0283853660509426,
+          "mean_span_len": 6.4375,
+          "min_gap": 2045.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.75
+        },
+        "ruler_2hop_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.151206148471757,
+          "mean_span_len": 3.953125,
+          "min_gap": 528.0
+        },
+        "ruler_2hop_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.419565776037792,
+          "mean_span_len": 3.9375,
+          "min_gap": 2004.0
+        },
+        "ood_fw4096_late": {
+          "nll": 5.434969186782837,
+          "ppl": 229.28578313427099,
+          "tokens": 65536
+        },
+        "ood_fw8192_late": {
+          "nll": 5.738928496837616,
+          "ppl": 310.73128298704347,
+          "tokens": 65536
+        },
+        "ruler_id_multitok_1024": {
+          "span_em": 0.03125,
+          "span_nll": 0.6369858959386515,
+          "mean_span_len": 5.375,
+          "min_gap": 526.0
+        }
+      },
+      "sleep_sweep": {},
+      "counterfactual_ab": {}
+    },
+    "v2_gated_deltanet": {
+      "model_key": "v2_gated_deltanet",
+      "tier": "tier_s",
+      "backend": "wy_pytorch",
+      "params_total": 22275994,
+      "params_non_emb": 11790234,
+      "total_tokens": 24985600,
+      "steps": 1525,
+      "train_sec": 1135.8,
+      "tok_per_sec": 21999.2,
+      "peak_vram_mb": 2326.5,
+      "state_kb": {
+        "L512": 1142.5,
+        "L2048": 1142.5,
+        "L4096": 1142.5
+      },
+      "final_train_ce": 5.2806,
+      "eval": {
+        "val_fw1024": {
+          "nll": 5.200733870267868,
+          "ppl": 181.4053210092904,
+          "tokens": 131072
+        },
+        "ood_fw4096": {
+          "nll": 5.198638439178467,
+          "ppl": 181.02559664192924,
+          "tokens": 131072
+        },
+        "ood_fw8192": {
+          "nll": 5.286931037902832,
+          "ppl": 197.73565005137502,
+          "tokens": 131072
+        },
+        "ood_lambada": {
+          "nll": 5.344916760921478,
+          "ppl": 209.540441919626,
+          "tokens": 32768
+        },
+        "ruler_multitok_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.1986528449992795,
+          "mean_span_len": 6.140625,
+          "min_gap": 524.0
+        },
+        "ruler_multitok_4096": {
+          "span_em": 0.0,
+          "span_nll": 6.934683622427322,
+          "mean_span_len": 6.21875,
+          "min_gap": 1141.0
+        },
+        "ruler_update_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.02110148810855,
+          "mean_span_len": 6.140625,
+          "min_gap": 529.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.46875
+        },
+        "ruler_update_4096": {
+          "span_em": 0.0,
+          "span_nll": 6.883774007408364,
+          "mean_span_len": 6.4375,
+          "min_gap": 2045.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.6875
+        },
+        "ruler_2hop_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.11341490010499,
+          "mean_span_len": 3.953125,
+          "min_gap": 528.0
+        },
+        "ruler_2hop_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.182357969738188,
+          "mean_span_len": 3.9375,
+          "min_gap": 2004.0
+        },
+        "ood_fw4096_late": {
+          "nll": 5.189550340175629,
+          "ppl": 179.3878712748502,
+          "tokens": 65536
+        },
+        "ood_fw8192_late": {
+          "nll": 5.297560095787048,
+          "ppl": 199.84860317923017,
+          "tokens": 65536
+        },
+        "ruler_id_multitok_1024": {
+          "span_em": 0.078125,
+          "span_nll": 0.6266134811002154,
+          "mean_span_len": 5.375,
+          "min_gap": 526.0
+        }
+      },
+      "sleep_sweep": {},
+      "counterfactual_ab": {}
+    }
+  },
+  "models": {
+    "v4_gdn_lastkv": {
+      "model_key": "v4_gdn_lastkv",
+      "tier": "tier_s",
+      "backend": "wy_pytorch",
+      "lastkv_chunk_size": 256,
+      "params_total": 22317220,
+      "params_non_emb": 11831460,
+      "total_tokens": 24985600,
+      "steps": 1525,
+      "train_sec": 2001.4,
+      "tok_per_sec": 12484.2,
+      "peak_vram_mb": 2724.1,
+      "nvidia_smi_mb": 3449.0,
+      "state_kb": {
+        "L512": 1782.5,
+        "L2048": 3702.5,
+        "L4096": 6262.5
+      },
+      "final_train_ce": 5.1813,
+      "adapter_telemetry": {
+        "L3_far_gain": [
+          1.065,
+          1.063,
+          1.036,
+          1.044,
+          1.013
+        ],
+        "L3_mk_dev_from_I": 3.297,
+        "L3_mv_dev_from_I": 2.114,
+        "L7_far_gain": [
+          1.025,
+          0.976,
+          0.978,
+          0.965,
+          0.961
+        ]
+      },
+      "eval": {
+        "val_fw1024": {
+          "nll": 5.151519477367401,
+          "ppl": 172.69369522057792,
+          "tokens": 131072
+        },
+        "ood_fw4096": {
+          "nll": 5.150103449821472,
+          "ppl": 172.44932924644488,
+          "tokens": 131072
+        },
+        "ood_fw8192": {
+          "nll": 5.246800661087036,
+          "ppl": 189.95755663737964,
+          "tokens": 131072
+        },
+        "ood_lambada": {
+          "nll": 5.301071763038635,
+          "ppl": 200.5516386651617,
+          "tokens": 32768
+        },
+        "ruler_multitok_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.3927432441226095,
+          "mean_span_len": 6.140625,
+          "min_gap": 524.0
+        },
+        "ruler_multitok_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.0878308358503945,
+          "mean_span_len": 6.21875,
+          "min_gap": 1141.0
+        },
+        "ruler_update_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.191382119370478,
+          "mean_span_len": 6.140625,
+          "min_gap": 529.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.484375
+        },
+        "ruler_update_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.013339088958444,
+          "mean_span_len": 6.4375,
+          "min_gap": 2045.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.65625
+        },
+        "ruler_2hop_1024": {
+          "span_em": 0.0,
+          "span_nll": 6.908041867342862,
+          "mean_span_len": 3.953125,
+          "min_gap": 528.0
+        },
+        "ruler_2hop_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.009416519649445,
+          "mean_span_len": 3.9375,
+          "min_gap": 2004.0
+        },
+        "ood_fw4096_late": {
+          "nll": 5.148347079753876,
+          "ppl": 172.14671023965622,
+          "tokens": 65536
+        },
+        "ood_fw8192_late": {
+          "nll": 5.264429450035095,
+          "ppl": 193.3359694827685,
+          "tokens": 65536
+        },
+        "ruler_id_multitok_1024": {
+          "span_em": 0.03125,
+          "span_nll": 0.6219657465469005,
+          "mean_span_len": 5.375,
+          "min_gap": 526.0
+        }
+      }
+    },
+    "v4_gdn_global2": {
+      "model_key": "v4_gdn_global2",
+      "tier": "tier_s",
+      "backend": "wy_pytorch",
+      "lastkv_chunk_size": 256,
+      "params_total": 22276260,
+      "params_non_emb": 11790500,
+      "total_tokens": 24985600,
+      "steps": 1525,
+      "train_sec": 1969.5,
+      "tok_per_sec": 12686.5,
+      "peak_vram_mb": 2728.6,
+      "nvidia_smi_mb": 3528.0,
+      "state_kb": {
+        "L512": 2422.5,
+        "L2048": 6262.5,
+        "L4096": 11382.5
+      },
+      "final_train_ce": 5.2111,
+      "adapter_telemetry": {
+        "L3_far_gain": [
+          0.733,
+          0.786,
+          0.788,
+          0.726,
+          0.809
+        ],
+        "L7_far_gain": [
+          1.082,
+          1.042,
+          1.018,
+          0.882,
+          0.988
+        ]
+      },
+      "eval": {
+        "val_fw1024": {
+          "nll": 5.187699779868126,
+          "ppl": 179.0562101747051,
+          "tokens": 131072
+        },
+        "ood_fw4096": {
+          "nll": 5.1956294775009155,
+          "ppl": 180.4817162269916,
+          "tokens": 131072
+        },
+        "ood_fw8192": {
+          "nll": 5.303700089454651,
+          "ppl": 201.07944715749596,
+          "tokens": 131072
+        },
+        "ood_lambada": {
+          "nll": 5.335255444049835,
+          "ppl": 207.52575325667246,
+          "tokens": 32768
+        },
+        "ruler_multitok_1024": {
+          "span_em": 0.0,
+          "span_nll": 7.160542805989583,
+          "mean_span_len": 6.140625,
+          "min_gap": 524.0
+        },
+        "ruler_multitok_4096": {
+          "span_em": 0.0,
+          "span_nll": 6.894093326587773,
+          "mean_span_len": 6.21875,
+          "min_gap": 1141.0
+        },
+        "ruler_update_1024": {
+          "span_em": 0.0,
+          "span_nll": 6.995223503986388,
+          "mean_span_len": 6.140625,
+          "min_gap": 529.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.5
+        },
+        "ruler_update_4096": {
+          "span_em": 0.0,
+          "span_nll": 6.9102106742488525,
+          "mean_span_len": 6.4375,
+          "min_gap": 2045.0,
+          "stale_rate": 0.0,
+          "beats_stale": 0.65625
+        },
+        "ruler_2hop_1024": {
+          "span_em": 0.0,
+          "span_nll": 6.8101776937251035,
+          "mean_span_len": 3.953125,
+          "min_gap": 528.0
+        },
+        "ruler_2hop_4096": {
+          "span_em": 0.0,
+          "span_nll": 7.113693600609189,
+          "mean_span_len": 3.9375,
+          "min_gap": 2004.0
+        },
+        "ood_fw4096_late": {
+          "nll": 5.194412350654602,
+          "ppl": 180.26218071328833,
+          "tokens": 65536
+        },
+        "ood_fw8192_late": {
+          "nll": 5.325361609458923,
+          "ppl": 205.48265150223054,
+          "tokens": 65536
+        },
+        "ruler_id_multitok_1024": {
+          "span_em": 0.03125,
+          "span_nll": 0.6208565124245577,
+          "mean_span_len": 5.375,
+          "min_gap": 526.0
+        }
+      }
+    }
+  },
+  "updated_at": "2026-12-30T14:08:07.563884+00:00",
+  "verdicts": {
+    "L1_invariants_and_kv_compression": "GO",
+    "L2_extrapolation_immunity_and_prose": "GO",
+    "L3_depth_compression_parity_vs_global2": "GO",
+    "L4_long_range_ruler_recall": "KILL"
+  },
+  "ruler_4k_mean_nll": {
+    "v2_transformer_pp": 7.1743,
+    "v2_gated_deltanet": 7.0003,
+    "v4_gdn_lastkv": 7.0369,
+    "v4_gdn_global2": 6.9727
+  }
+}

@@ -299,6 +299,7 @@ class GatedDeltaNetLayer(nn.Module):
         x: torch.Tensor,
         state: Optional[DeltaNetState] = None,
         pad_mask: Optional[torch.Tensor] = None,
+        detach_conv: bool = True,
     ) -> Tuple[torch.Tensor, DeltaNetState]:
         bsz, seq_len, _ = x.shape
         h = self.norm1(x)
@@ -313,7 +314,8 @@ class GatedDeltaNetLayer(nn.Module):
 
         conv_in = torch.cat((conv_prev, ht), dim=2)
         x_c = F.silu(self.conv(conv_in)).transpose(1, 2)
-        new_conv_state = conv_in[:, :, -(self.conv_kernel - 1) :].detach()
+        tail_conv = conv_in[:, :, -(self.conv_kernel - 1) :]
+        new_conv_state = tail_conv.detach() if detach_conv else tail_conv
 
         q_raw = self.q_proj(x_c).view(bsz, seq_len, self.n_heads, self.d_head).transpose(1, 2)
         k_raw = self.k_proj(x_c).view(bsz, seq_len, self.n_heads, self.d_head).transpose(1, 2)
